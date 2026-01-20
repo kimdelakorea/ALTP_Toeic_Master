@@ -217,9 +217,46 @@ const ExamHallSimulator: React.FC = () => {
     if (!file) return;
     setFileName(file.name);
     const arrayBuffer = await file.arrayBuffer();
-    const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+    // Initialize audio context for decoding
+    await initAudio();
+    const ctx = audioContextRef.current!;
     const buffer = await ctx.decodeAudioData(arrayBuffer);
     audioBufferRef.current = buffer;
+  };
+
+  // Start LC audio playback with proper audio graph connection
+  const startLCAudio = () => {
+    if (!audioBufferRef.current || !audioContextRef.current) return;
+
+    const ctx = audioContextRef.current;
+
+    // Clean up previous source if any
+    if (sourceNodeRef.current) {
+      try {
+        sourceNodeRef.current.stop();
+        sourceNodeRef.current.disconnect();
+      } catch (e) {}
+    }
+
+    // Create new source and connect to audio graph
+    const source = ctx.createBufferSource();
+    source.buffer = audioBufferRef.current;
+
+    // Connect to both dry and reverb paths
+    if (dryGainRef.current) {
+      source.connect(dryGainRef.current);
+    }
+    if (reverbNodeRef.current) {
+      source.connect(reverbNodeRef.current);
+    }
+
+    source.onended = () => {
+      setStep('rc_solve');
+      setAnnouncement("LC가 종료되었습니다. RC 시험을 시작합니다.");
+    };
+
+    source.start(0);
+    sourceNodeRef.current = source;
   };
 
   const startSimulation = (startSeconds: number) => {
@@ -237,17 +274,9 @@ const ExamHallSimulator: React.FC = () => {
           const matched = currentSchedule.find(s => s.seconds === next);
           if (matched) {
             if (matched.label === "LC 시작") {
-              if (audioBufferRef.current) {
-                const source = audioContextRef.current!.createBufferSource();
-                source.buffer = audioBufferRef.current;
-                source.connect(dryGainRef.current!);
-                source.connect(reverbNodeRef.current!);
-                source.onended = () => {
-                  setStep('rc_solve'); // Announcement happens via step change logic or specific trigger
-                };
-                source.start();
-                sourceNodeRef.current = source;
-              }
+              setAnnouncement("LC 시험이 시작됩니다. 귀 기울여 들으십시오.");
+              // Use the new startLCAudio function for proper audio playback
+              startLCAudio();
             } else if (matched.label === "시험 종료") {
               setIsPlaying(false);
               setStep('grading');

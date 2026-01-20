@@ -182,7 +182,7 @@ const App: React.FC = () => {
       </main>
 
       <div className="fixed bottom-0 left-0 right-0 bg-white/60 backdrop-blur-md border-t border-slate-200 p-4 text-center text-[10px] text-slate-400 font-bold tracking-widest uppercase">
-        GEMINI 3 FLASH PREVIEW • MULTIMEDIA AI TUTOR INTERFACE
+        UPSTAGE SOLAR API • MULTIMEDIA AI TUTOR INTERFACE
       </div>
     </div>
   );

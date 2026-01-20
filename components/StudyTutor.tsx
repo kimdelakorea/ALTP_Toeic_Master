@@ -165,13 +165,25 @@ const StudyTutor: React.FC<Props> = ({ onSave, onAddVocab }) => {
   };
 
   const finalizeIndividualSave = () => {
+    // Track message indices for each question based on assistant greetings
+    let questionStartIndices: number[] = [];
+    allHistory.forEach((msg, idx) => {
+      if (msg.role === 'assistant' && msg.content.includes('[문제') && msg.content.includes('정밀 코칭]')) {
+        questionStartIndices.push(idx);
+      }
+    });
+
     tutoringQueue.forEach((q, i) => {
+      const startIdx = questionStartIndices[i] || 0;
+      const endIdx = questionStartIndices[i + 1] || allHistory.length;
+      const questionMessages = allHistory.slice(startIdx, endIdx);
+
       onSave({
         id: `${Date.now()}-${i}`,
         title: `문제 ${q.questionNumber || i+1} 개별 분석`,
         timestamp: Date.now(),
         question: q,
-        messages: allHistory, 
+        messages: questionMessages,
       });
     });
     resetTutor();

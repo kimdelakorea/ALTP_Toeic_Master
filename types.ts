@@ -48,3 +48,55 @@ export interface ExamSession {
   startTime: number;
   status: 'entry' | 'ot' | 'break' | 'check' | 'lc' | 'rc' | 'finished';
 }
+
+// A-B Loop Region
+export interface LoopRegion {
+  start: number;
+  end: number;
+}
+
+// Bookmark for media timestamps
+export interface Bookmark {
+  id: string;
+  time: number;
+  label: string;
+  mediaId: string;
+  createdAt: number;
+}
+
+// Subtitle Cue for SRT/VTT
+export interface SubtitleCue {
+  id: string;
+  start: number;
+  end: number;
+  text: string;
+}
+
+// Media file metadata (File object excluded for localStorage)
+export interface MediaFileMetadata {
+  id: string;
+  name: string;
+  type: 'audio' | 'video' | 'youtube';
+  youtubeId?: string;
+  duration?: number;
+}
+
+// Saved playlist
+export interface SavedPlaylist {
+  id: string;
+  name: string;
+  items: MediaFileMetadata[];
+  createdAt: number;
+}
+
+// Extended MediaFile interface with YouTube support
+export interface MediaFile {
+  id: string;
+  url: string;
+  name: string;
+  type: 'audio' | 'video' | 'youtube';
+  file?: File;
+  youtubeId?: string;
+  thumbnail?: string;
+  duration?: number;
+}
