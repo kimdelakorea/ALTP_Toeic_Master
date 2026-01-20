@@ -1,0 +1,139 @@
+{
+  "name": "TOEIC - Analyze Environment",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "analyze-environment",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-analyze",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "webhookId": "analyze-environment"
+    },
+    {
+      "parameters": {
+        "jsCode": "const { scoreData, envData, wrongAnswers } = $input.first().json.body;\n\nconst percentage = Math.round((scoreData.correct / scoreData.total) * 100);\n\nconst prompt = `당신은 TOEIC 학습 환경 분석 전문가입니다.\n\n다음 데이터를 바탕으로 학습자의 실전 환경 대응 능력을 분석해주세요:\n\n## 시험 점수 데이터\n- 맞은 문제 수: ${scoreData.correct} / ${scoreData.total}\n- 정답률: ${percentage}%\n\n## 시험 환경 설정\n- 프리셋: ${envData.preset}\n- 잔향 강도: ${envData.intensity}%\n- 소음 레벨: ${envData.noiseLevel}%\n\n## 틀린 문제\n${wrongAnswers.join('\\n')}\n\n한국어로 상세한 분석 리포트를 작성해주세요:\n1. 인지 부하 분석 (설정된 소음이 독해/청취 속도에 미친 영향)\n2. 환경 적응 제언 (이러한 소음 환경에서 집중력을 유지하는 팁)\n3. 다음 학습 방향 제시`;\n\nreturn { prompt };"
+      },
+      "id": "code-prepare-analyze",
+      "name": "Prepare Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [470, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.upstage.ai/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: \"solar-pro2\", messages: [ { role: \"system\", content: \"당신은 TOEIC 학습 환경 분석 전문가입니다.\" }, { role: \"user\", content: $json.prompt } ], temperature: 0.7, max_tokens: 2048 }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "http-analyze",
+      "name": "Upstage Chat API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [690, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CREDENTIAL_ID",
+          "name": "Upstage API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst content = response.choices[0].message.content;\n\nreturn { analysis: content };"
+      },
+      "id": "code-parse-analyze",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [910, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "respond-analyze",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1130, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Prepare Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Prompt": {
+      "main": [
+        [
+          {
+            "node": "Upstage Chat API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upstage Chat API": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 0,
+  "updatedAt": "2024-01-01T00:00:00.000Z",
+  "versionId": "1"
+}

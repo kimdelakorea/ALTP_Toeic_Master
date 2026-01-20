@@ -1,0 +1,7 @@
+{
+  "name": "version 1.4",
+  "description": "An all-in-one TOEIC preparation tool featuring AI-powered vocabulary analysis, LC exam hall simulation, and interactive Part 5/6/7 tutoring with OCR support.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}
