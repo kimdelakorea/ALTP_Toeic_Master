@@ -214,7 +214,15 @@ const StudyTutor: React.FC<Props> = ({ onSave, onAddVocab }) => {
       reader.onloadend = async () => {
         try {
           const base64 = (reader.result as string).split(',')[1];
+          console.log('=== [DEBUG] 이미지 Base64 길이 ===', base64?.length);
+
           const result = await extractQuestionFromImage(base64);
+
+          // 디버깅 로그
+          console.log('=== [DEBUG] API 응답 전체 ===', JSON.stringify(result, null, 2));
+          console.log('=== [DEBUG] result 존재 여부 ===', !!result);
+          console.log('=== [DEBUG] questions 배열 ===', result?.questions);
+          console.log('=== [DEBUG] questions 길이 ===', result?.questions?.length);
 
           if (!result || !result.questions || result.questions.length === 0) {
             setImageError("이미지에서 문제를 인식하지 못했습니다. 문제와 선택지가 명확하게 보이는 이미지를 업로드해주세요.");
