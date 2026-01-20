@@ -56,6 +56,7 @@ const ExamHallSimulator: React.FC = () => {
   const [isAudioConfirmed, setIsAudioConfirmed] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState<string | null>(null);
+  const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
 
   // --- Environment Controls ---
   const [effectIntensity, setEffectIntensity] = useState(40);
@@ -84,6 +85,7 @@ const ExamHallSimulator: React.FC = () => {
   const wetGainRef = useRef<GainNode | null>(null);
   const bgNoiseGainRef = useRef<GainNode | null>(null);
   const bgNoiseSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const previewSourceRef = useRef<AudioBufferSourceNode | null>(null);
 
   // --- Schedule Setup ---
   const morningSchedule: ScheduleItem[] = [
@@ -259,13 +261,25 @@ const ExamHallSimulator: React.FC = () => {
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    // Stop any current preview
+    stopPreview();
+
     setFileName(file.name);
-    const arrayBuffer = await file.arrayBuffer();
-    // Initialize audio context for decoding
-    await initAudio();
-    const ctx = audioContextRef.current!;
-    const buffer = await ctx.decodeAudioData(arrayBuffer);
-    audioBufferRef.current = buffer;
+    setIsAudioConfirmed(false); // Reset confirmation for new file
+
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      // Initialize audio context for decoding
+      await initAudio();
+      const ctx = audioContextRef.current!;
+      const buffer = await ctx.decodeAudioData(arrayBuffer);
+      audioBufferRef.current = buffer;
+    } catch (error) {
+      console.error('Audio decode error:', error);
+      alert('오디오 파일을 읽을 수 없습니다. 올바른 오디오 파일인지 확인해주세요.');
+      setFileName(null);
+    }
   };
 
   // Start LC audio playback with proper audio graph connection
@@ -303,7 +317,54 @@ const ExamHallSimulator: React.FC = () => {
     sourceNodeRef.current = source;
   };
 
+  // Preview/Test audio playback
+  const togglePreview = async () => {
+    if (!audioBufferRef.current) return;
+
+    await initAudio();
+    const ctx = audioContextRef.current!;
+
+    if (isPreviewPlaying) {
+      // Stop preview
+      if (previewSourceRef.current) {
+        try {
+          previewSourceRef.current.stop();
+          previewSourceRef.current.disconnect();
+        } catch (e) {}
+        previewSourceRef.current = null;
+      }
+      setIsPreviewPlaying(false);
+    } else {
+      // Start preview
+      const source = ctx.createBufferSource();
+      source.buffer = audioBufferRef.current;
+      source.connect(ctx.destination);
+
+      source.onended = () => {
+        setIsPreviewPlaying(false);
+        previewSourceRef.current = null;
+      };
+
+      source.start(0);
+      previewSourceRef.current = source;
+      setIsPreviewPlaying(true);
+    }
+  };
+
+  // Stop preview when leaving setup or starting simulation
+  const stopPreview = () => {
+    if (previewSourceRef.current) {
+      try {
+        previewSourceRef.current.stop();
+        previewSourceRef.current.disconnect();
+      } catch (e) {}
+      previewSourceRef.current = null;
+    }
+    setIsPreviewPlaying(false);
+  };
+
   const startSimulation = (startSeconds: number) => {
+    stopPreview(); // Stop any preview before starting simulation
     setSimSeconds(startSeconds);
     setStep('lc_sim');
     setIsPlaying(true);
@@ -397,14 +458,42 @@ const ExamHallSimulator: React.FC = () => {
               </div>
               
               <div className="p-10 bg-slate-50 rounded-[3rem] border-2 border-dashed border-slate-200 text-center space-y-5">
-                <div className="w-16 h-16 bg-white rounded-2xl flex items-center justify-center mx-auto shadow-sm">
-                   <Volume2 className="w-8 h-8 text-indigo-500" />
-                </div>
-                <p className="text-slate-600 font-bold leading-relaxed">시험에 사용할 LC 음원 파일을 업로드하세요.</p>
+                {fileName ? (
+                  // Audio uploaded - show playable icon
+                  <button
+                    onClick={togglePreview}
+                    className={`w-20 h-20 rounded-2xl flex items-center justify-center mx-auto shadow-lg transition-all active:scale-95 ${
+                      isPreviewPlaying
+                        ? 'bg-amber-500 text-white animate-pulse shadow-amber-200'
+                        : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-indigo-200'
+                    }`}
+                  >
+                    {isPreviewPlaying ? (
+                      <StopCircle className="w-10 h-10" />
+                    ) : (
+                      <Play className="w-10 h-10 ml-1" />
+                    )}
+                  </button>
+                ) : (
+                  // No audio - show static icon
+                  <div className="w-16 h-16 bg-white rounded-2xl flex items-center justify-center mx-auto shadow-sm">
+                    <Volume2 className="w-8 h-8 text-indigo-500" />
+                  </div>
+                )}
+                <p className="text-slate-600 font-bold leading-relaxed">
+                  {fileName
+                    ? (isPreviewPlaying ? '재생 중... 클릭하여 정지' : '클릭하여 음원 미리듣기')
+                    : '시험에 사용할 LC 음원 파일을 업로드하세요.'
+                  }
+                </p>
                 <label className="inline-flex px-10 py-4 bg-white border border-slate-200 rounded-2xl font-black text-sm cursor-pointer hover:bg-indigo-50 hover:border-indigo-300 transition-all shadow-sm">
-                  파일 탐색기 열기 <input type="file" className="hidden" onChange={handleFileUpload} />
+                  {fileName ? '다른 파일 선택' : '파일 탐색기 열기'} <input type="file" accept="audio/*" className="hidden" onChange={handleFileUpload} />
                 </label>
-                {fileName && <div className="text-indigo-600 font-black text-xs flex items-center justify-center gap-2"><CheckCircle2 className="w-3.5 h-3.5" /> {fileName}</div>}
+                {fileName && (
+                  <div className="text-indigo-600 font-black text-xs flex items-center justify-center gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5" /> {fileName}
+                  </div>
+                )}
               </div>
 
               {fileName && !isAudioConfirmed && (
