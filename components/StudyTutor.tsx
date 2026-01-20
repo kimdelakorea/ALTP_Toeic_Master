@@ -200,21 +200,53 @@ const StudyTutor: React.FC<Props> = ({ onSave, onAddVocab }) => {
     setSaveStage('closed');
   };
 
+  const [imageError, setImageError] = useState<string | null>(null);
+
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
     setIsProcessingImage(true);
+    setImageError(null);
+
     try {
       const reader = new FileReader();
       reader.onloadend = async () => {
-        const base64 = (reader.result as string).split(',')[1];
-        const result = await extractQuestionFromImage(base64);
-        setDetectedQuestions(result.questions);
-        setShowSelectionScreen(true);
-        setIsProcessingImage(false);
+        try {
+          const base64 = (reader.result as string).split(',')[1];
+          const result = await extractQuestionFromImage(base64);
+
+          if (!result || !result.questions || result.questions.length === 0) {
+            setImageError("이미지에서 문제를 인식하지 못했습니다. 문제와 선택지가 명확하게 보이는 이미지를 업로드해주세요.");
+            setIsProcessingImage(false);
+            return;
+          }
+
+          setDetectedQuestions(result.questions);
+          setShowSelectionScreen(true);
+          setIsProcessingImage(false);
+        } catch (apiError: any) {
+          console.error('API Error:', apiError);
+
+          // Provide specific error messages based on the error type
+          if (apiError.message?.includes('404')) {
+            setImageError("AI 서버 연결에 실패했습니다. n8n 워크플로우가 활성화되어 있는지 확인해주세요.");
+          } else if (apiError.message?.includes('Failed to fetch') || apiError.message?.includes('NetworkError')) {
+            setImageError("네트워크 오류가 발생했습니다. 인터넷 연결을 확인해주세요.");
+          } else if (apiError.message?.includes('500')) {
+            setImageError("AI 서버에서 오류가 발생했습니다. 잠시 후 다시 시도해주세요.");
+          } else {
+            setImageError(`이미지 분석 중 오류가 발생했습니다: ${apiError.message || '알 수 없는 오류'}`);
+          }
+          setIsProcessingImage(false);
+        }
       };
       reader.readAsDataURL(file);
-    } catch (e) { setIsProcessingImage(false); }
+    } catch (e: any) {
+      console.error('File read error:', e);
+      setImageError("파일을 읽는 중 오류가 발생했습니다.");
+      setIsProcessingImage(false);
+    }
   };
 
   const handleAddVocab = (item: Partial<VocabItem>) => {
@@ -274,7 +306,24 @@ const StudyTutor: React.FC<Props> = ({ onSave, onAddVocab }) => {
                 <Camera className="w-7 h-7" /> 문제 사진 업로드
                 <input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
               </label>
-              <p className="text-slate-400 font-bold text-sm">인식된 문제는 선택지까지 정확히 분석됩니다.</p>
+              {imageError ? (
+                <div className="max-w-md mx-auto p-6 bg-red-50 border border-red-200 rounded-2xl">
+                  <div className="flex items-start gap-3">
+                    <FileWarning className="w-6 h-6 text-red-500 shrink-0 mt-0.5" />
+                    <div className="space-y-2">
+                      <p className="text-red-700 font-bold text-sm">{imageError}</p>
+                      <button
+                        onClick={() => setImageError(null)}
+                        className="text-xs font-bold text-red-500 hover:text-red-700 underline"
+                      >
+                        다시 시도하기
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-slate-400 font-bold text-sm">인식된 문제는 선택지까지 정확히 분석됩니다.</p>
+              )}
             </div>
           )}
         </div>
