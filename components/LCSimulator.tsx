@@ -230,12 +230,19 @@ const LCSimulator: React.FC = () => {
 
   useEffect(() => {
     if (audioContextRef.current) {
-      const wetVal = (reverbIntensity / 100) * 0.8;
-      const noiseVal = (noiseIntensity / 100) * 0.05;
+      // Reverb only works for local media (not YouTube due to CORS)
+      const wetVal = currentMedia?.type !== 'youtube' ? (reverbIntensity / 100) * 0.8 : 0;
+      // Background noise works for all media types
+      const noiseVal = (noiseIntensity / 100) * 0.15;
       wetGainRef.current?.gain.setTargetAtTime(wetVal, audioContextRef.current.currentTime, 0.1);
       noiseGainRef.current?.gain.setTargetAtTime(noiseVal, audioContextRef.current.currentTime, 0.1);
+
+      // Update reverb impulse for better effect
+      if (currentMedia?.type !== 'youtube') {
+        updateReverbImpulse(reverbIntensity);
+      }
     }
-  }, [reverbIntensity, noiseIntensity]);
+  }, [reverbIntensity, noiseIntensity, currentMedia?.type]);
 
   // A-B Loop handling in timeupdate
   const handleTimeUpdate = useCallback(() => {
@@ -335,6 +342,9 @@ const LCSimulator: React.FC = () => {
   const togglePlay = () => {
     if (!currentMedia) return;
 
+    // Always initialize audio system for background noise (works for all media types)
+    initAudioSystem();
+
     if (currentMedia.type === 'youtube') {
       if (isPlaying) {
         youtubePlayerRef.current?.pauseVideo();
@@ -342,7 +352,6 @@ const LCSimulator: React.FC = () => {
         youtubePlayerRef.current?.playVideo();
       }
     } else {
-      initAudioSystem();
       if (isPlaying) {
         videoRef.current?.pause();
       } else {
@@ -800,7 +809,16 @@ const LCSimulator: React.FC = () => {
                   <span>Reverb Intensity</span>
                   <span className="text-indigo-600">{reverbIntensity}%</span>
                 </div>
-                <input type="range" value={reverbIntensity} onChange={(e) => setReverbIntensity(parseInt(e.target.value))} className="w-full h-1.5 bg-slate-100 rounded-full appearance-none accent-indigo-500" />
+                <input
+                  type="range"
+                  value={reverbIntensity}
+                  onChange={(e) => setReverbIntensity(parseInt(e.target.value))}
+                  disabled={currentMedia?.type === 'youtube'}
+                  className="w-full h-1.5 bg-slate-100 rounded-full appearance-none accent-indigo-500 disabled:opacity-30 disabled:cursor-not-allowed"
+                />
+                {currentMedia?.type === 'youtube' && (
+                  <p className="text-[9px] text-amber-600 font-bold">⚠️ YouTube는 브라우저 보안 정책으로 잔향 효과 불가</p>
+                )}
               </div>
               <div className="space-y-3">
                 <div className="flex justify-between text-[10px] font-black uppercase text-slate-500">
@@ -808,6 +826,7 @@ const LCSimulator: React.FC = () => {
                   <span className="text-indigo-600">{noiseIntensity}%</span>
                 </div>
                 <input type="range" value={noiseIntensity} onChange={(e) => setNoiseIntensity(parseInt(e.target.value))} className="w-full h-1.5 bg-slate-100 rounded-full appearance-none accent-indigo-500" />
+                <p className="text-[9px] text-slate-400">고사장 배경 소음 (모든 미디어 적용 가능)</p>
               </div>
             </div>
 
