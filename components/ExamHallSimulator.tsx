@@ -82,6 +82,8 @@ const ExamHallSimulator: React.FC = () => {
   const reverbNodeRef = useRef<ConvolverNode | null>(null);
   const dryGainRef = useRef<GainNode | null>(null);
   const wetGainRef = useRef<GainNode | null>(null);
+  const bgNoiseGainRef = useRef<GainNode | null>(null);
+  const bgNoiseSourceRef = useRef<AudioBufferSourceNode | null>(null);
 
   // --- Schedule Setup ---
   const morningSchedule: ScheduleItem[] = [
@@ -178,6 +180,38 @@ const ExamHallSimulator: React.FC = () => {
       rSrc.buffer = rBuf; rSrc.loop = true;
       rSrc.connect(rFilter);
       rSrc.start();
+
+      // 5. General Background Noise (Controllable via slider)
+      bgNoiseGainRef.current = ctx.createGain();
+      const bgFilter = ctx.createBiquadFilter();
+      bgFilter.type = 'lowpass';
+      bgFilter.frequency.value = 800; // Muffled ambient noise
+      bgFilter.connect(bgNoiseGainRef.current);
+      bgNoiseGainRef.current.connect(ctx.destination);
+
+      // Create pink-ish noise for ambient background
+      const bgBuf = ctx.createBuffer(2, ctx.sampleRate * 4, ctx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const bgData = bgBuf.getChannelData(ch);
+        let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+        for (let i = 0; i < bgBuf.length; i++) {
+          const white = Math.random() * 2 - 1;
+          b0 = 0.99886 * b0 + white * 0.0555179;
+          b1 = 0.99332 * b1 + white * 0.0750759;
+          b2 = 0.96900 * b2 + white * 0.1538520;
+          b3 = 0.86650 * b3 + white * 0.3104856;
+          b4 = 0.55000 * b4 + white * 0.5329522;
+          b5 = -0.7616 * b5 - white * 0.0168980;
+          bgData[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.05;
+          b6 = white * 0.115926;
+        }
+      }
+      const bgSrc = ctx.createBufferSource();
+      bgSrc.buffer = bgBuf;
+      bgSrc.loop = true;
+      bgSrc.connect(bgFilter);
+      bgSrc.start();
+      bgNoiseSourceRef.current = bgSrc;
     }
     if (audioContextRef.current.state === 'suspended') await audioContextRef.current.resume();
   };
@@ -197,19 +231,29 @@ const ExamHallSimulator: React.FC = () => {
     reverbNodeRef.current.buffer = impulse;
   };
 
+  // Update reverb impulse response when effectIntensity changes
+  useEffect(() => {
+    if (audioContextRef.current && reverbNodeRef.current) {
+      updateReverbImpulse();
+    }
+  }, [effectIntensity]);
+
   useEffect(() => {
     if (!audioContextRef.current) return;
     const ctx = audioContextRef.current;
     const isActuallyPlaying = isPlaying && (step === 'lc_sim' || step === 'rc_solve');
-    
+
     // Adjust levels based on controls
     writingGainRef.current?.gain.setTargetAtTime(isActuallyPlaying ? (writingLevel / 100) * 0.6 : 0, ctx.currentTime, 0.2);
     winterGainRef.current?.gain.setTargetAtTime(isActuallyPlaying && activePreset === 'winter' ? 0.4 : 0, ctx.currentTime, 0.2);
     roadsideGainRef.current?.gain.setTargetAtTime(isActuallyPlaying && activePreset === 'roadside' ? 0.5 : 0, ctx.currentTime, 0.2);
-    
+
+    // Background noise level (general ambient noise)
+    bgNoiseGainRef.current?.gain.setTargetAtTime(isActuallyPlaying ? (noiseLevel / 100) * 0.5 : 0, ctx.currentTime, 0.2);
+
     wetGainRef.current?.gain.setTargetAtTime(isActuallyPlaying ? (effectIntensity / 100) * 0.8 : 0, ctx.currentTime, 0.2);
     dryGainRef.current?.gain.setTargetAtTime(isActuallyPlaying ? 1.0 : 0, ctx.currentTime, 0.2);
-  }, [isPlaying, step, writingLevel, activePreset, effectIntensity]);
+  }, [isPlaying, step, writingLevel, activePreset, effectIntensity, noiseLevel]);
 
   // --- Exam Logic ---
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -330,11 +374,11 @@ const ExamHallSimulator: React.FC = () => {
   };
 
   const applyPreset = (id: string) => {
-    setActivePreset(id);
-    if (id === 'rural') { setEffectIntensity(80); setNoiseLevel(25); setWritingLevel(20); }
-    if (id === 'winter') { setEffectIntensity(30); setNoiseLevel(45); setWritingLevel(35); }
-    if (id === 'roadside') { setEffectIntensity(20); setNoiseLevel(65); setWritingLevel(25); }
-    if (id === 'nervous') { setEffectIntensity(15); setNoiseLevel(20); setWritingLevel(90); }
+    setActivePreset(prev => prev === id ? null : id); // Toggle preset
+    if (id === 'rural') { setEffectIntensity(80); setNoiseLevel(20); setWritingLevel(15); }
+    if (id === 'winter') { setEffectIntensity(35); setNoiseLevel(50); setWritingLevel(40); }
+    if (id === 'roadside') { setEffectIntensity(25); setNoiseLevel(70); setWritingLevel(30); }
+    if (id === 'nervous') { setEffectIntensity(15); setNoiseLevel(25); setWritingLevel(95); }
   };
 
   return (
@@ -407,20 +451,30 @@ const ExamHallSimulator: React.FC = () => {
             </div>
             
             <div className="space-y-10 relative z-10">
-              <div className="grid gap-8">
-                <div className="space-y-4">
+              <div className="grid gap-6">
+                <div className="space-y-3">
                   <div className="flex justify-between text-[10px] font-black uppercase tracking-widest text-indigo-300">
                     <label>고사장 잔향 (Reverb Intensity)</label>
                     <span>{effectIntensity}%</span>
                   </div>
-                  <input type="range" value={effectIntensity} onChange={(e) => setEffectIntensity(parseInt(e.target.value))} className="w-full h-1.5 bg-white/10 rounded-full appearance-none accent-indigo-400 cursor-pointer" />
+                  <input type="range" min="0" max="100" value={effectIntensity} onChange={(e) => setEffectIntensity(parseInt(e.target.value))} className="w-full h-1.5 bg-white/10 rounded-full appearance-none accent-indigo-400 cursor-pointer" />
+                  <p className="text-[9px] text-slate-500 italic">높을수록 넓은 공간감 (지방 강당 등)</p>
                 </div>
-                <div className="space-y-4">
-                  <div className="flex justify-between text-[10px] font-black uppercase tracking-widest text-indigo-300">
+                <div className="space-y-3">
+                  <div className="flex justify-between text-[10px] font-black uppercase tracking-widest text-amber-300">
+                    <label>배경 소음 (Background Noise)</label>
+                    <span>{noiseLevel}%</span>
+                  </div>
+                  <input type="range" min="0" max="100" value={noiseLevel} onChange={(e) => setNoiseLevel(parseInt(e.target.value))} className="w-full h-1.5 bg-white/10 rounded-full appearance-none accent-amber-400 cursor-pointer" />
+                  <p className="text-[9px] text-slate-500 italic">환기 소리, 웅성거림 등 전반적 소음</p>
+                </div>
+                <div className="space-y-3">
+                  <div className="flex justify-between text-[10px] font-black uppercase tracking-widest text-emerald-300">
                     <label>주변 필기/마킹 소음 (Writing Scritch)</label>
                     <span>{writingLevel}%</span>
                   </div>
-                  <input type="range" value={writingLevel} onChange={(e) => setWritingLevel(parseInt(e.target.value))} className="w-full h-1.5 bg-white/10 rounded-full appearance-none accent-indigo-400 cursor-pointer" />
+                  <input type="range" min="0" max="100" value={writingLevel} onChange={(e) => setWritingLevel(parseInt(e.target.value))} className="w-full h-1.5 bg-white/10 rounded-full appearance-none accent-emerald-400 cursor-pointer" />
+                  <p className="text-[9px] text-slate-500 italic">연필 긁는 소리, OMR 마킹 등</p>
                 </div>
               </div>
 
