@@ -1,0 +1,287 @@
+import React, { useState, useEffect } from 'react';
+import {
+    BarChart3, Clock, BookOpen, Target, TrendingUp,
+    Award, Brain, Zap, Calendar, ChevronRight, Sparkles,
+    CheckCircle2, XCircle, BookmarkPlus
+} from 'lucide-react';
+import { useSession } from '../contexts/SessionContext';
+
+interface DailyStats {
+    date: string;
+    questionsCompleted: number;
+    vocabAdded: number;
+    timeSpent: number; // minutes
+}
+
+interface Props {
+    vocabCount: number;
+}
+
+const LearningDashboard: React.FC<Props> = ({ vocabCount }) => {
+    const { session, isSessionActive, getProgress, getSessionDuration } = useSession();
+
+    // 로컬 스토리지에서 과거 학습 기록 불러오기
+    const [historicalStats, setHistoricalStats] = useState<DailyStats[]>([]);
+    const [totalStats, setTotalStats] = useState({
+        totalQuestions: 0,
+        totalVocab: 0,
+        totalTime: 0,
+        streak: 0,
+    });
+
+    useEffect(() => {
+
+        const savedStats = localStorage.getItem('toeic_learning_stats');
+        if (savedStats) {
+            const parsed = JSON.parse(savedStats) as DailyStats[];
+            setHistoricalStats(parsed);
+
+            // 총합 계산
+            const totals = parsed.reduce((acc, day) => ({
+                totalQuestions: acc.totalQuestions + day.questionsCompleted,
+                totalVocab: acc.totalVocab + day.vocabAdded,
+                totalTime: acc.totalTime + day.timeSpent,
+                streak: acc.streak,
+            }), { totalQuestions: 0, totalVocab: 0, totalTime: 0, streak: 0 });
+
+            // 연속 학습일 계산
+            let streak = 0;
+            const today = new Date().toISOString().split('T')[0];
+            const sortedDates = parsed.map(d => d.date).sort().reverse();
+
+            for (let i = 0; i < sortedDates.length; i++) {
+                const expectedDate = new Date();
+                expectedDate.setDate(expectedDate.getDate() - i);
+                const expected = expectedDate.toISOString().split('T')[0];
+
+                if (sortedDates[i] === expected) {
+                    streak++;
+                } else {
+                    break;
+                }
+            }
+
+            setTotalStats({ ...totals, streak });
+        }
+    }, [isSessionActive, vocabCount]); // 세션 상태 또는 어휘 수 변경 시 데이터 갱신
+
+    // 데이터 실시간 동기화 (1초마다 로컬 스토리지 읽기)
+    const [, setTick] = useState(0);
+    useEffect(() => {
+        const interval = setInterval(() => {
+            // Force re-render to update stats and timer
+            setTick(prev => prev + 1);
+
+            // Re-fetch stats from localStorage to reflect global timer updates
+            const savedStats = localStorage.getItem('toeic_learning_stats');
+            if (savedStats) {
+                const parsed = JSON.parse(savedStats) as DailyStats[];
+                setHistoricalStats(parsed);
+
+                // 총합 재계산
+                const totals = parsed.reduce((acc, day) => ({
+                    totalQuestions: acc.totalQuestions + day.questionsCompleted,
+                    totalVocab: acc.totalVocab + day.vocabAdded,
+                    totalTime: acc.totalTime + day.timeSpent,
+                    streak: acc.streak,
+                }), { totalQuestions: 0, totalVocab: 0, totalTime: 0, streak: 0 });
+
+                // 연속 학습일 재계산
+                let streak = 0;
+                const sortedDates = parsed.map(d => d.date).sort().reverse();
+                for (let i = 0; i < sortedDates.length; i++) {
+                    const expectedDate = new Date();
+                    expectedDate.setDate(expectedDate.getDate() - i);
+                    const expected = expectedDate.toISOString().split('T')[0];
+                    if (sortedDates[i] === expected) streak++;
+                    else break;
+                }
+                setTotalStats({ ...totals, streak });
+            }
+        }, 1000);
+        return () => clearInterval(interval);
+    }, []); // Run constantly to sync with App.tsx timer
+
+    // 현재 세션 정보
+    const progress = getProgress();
+    const duration = getSessionDuration();
+    const durationMinutes = Math.floor(duration / 60);
+    const durationSeconds = duration % 60;
+
+    // 최근 7일 데이터 (차트용)
+    const last7Days = [...Array(7)].map((_, i) => {
+        const date = new Date();
+        date.setDate(date.getDate() - (6 - i));
+        const dateStr = date.toISOString().split('T')[0];
+        const dayData = historicalStats.find(d => d.date === dateStr);
+        return {
+            day: ['일', '월', '화', '수', '목', '금', '토'][date.getDay()],
+            date: dateStr,
+            questions: dayData?.questionsCompleted || 0,
+            vocab: dayData?.vocabAdded || 0,
+            time: dayData?.timeSpent || 0, // 분 단위
+        };
+    });
+
+    const maxQuestions = Math.max(...last7Days.map(d => d.questions), 1);
+    const maxTime = Math.max(...last7Days.map(d => d.time), 1);
+
+    // 시간 포맷팅 함수 (Xh Ymin)
+    const formatTime = (minutes: number) => {
+        const h = Math.floor(minutes / 60);
+        const m = minutes % 60;
+        if (h === 0) return `${m}min`;
+        if (m === 0) return `${h}h`;
+        return `${h}h ${m}min`;
+    };
+
+    return (
+        <div className="max-w-4xl mx-auto space-y-8 animate-fadeIn">
+            {/* 헤더 */}
+            <div className="bg-gradient-to-br from-indigo-600 via-purple-600 to-pink-500 rounded-[3rem] p-10 text-white relative overflow-hidden">
+                <div className="absolute top-0 right-0 opacity-10">
+                    <BarChart3 className="w-64 h-64 -mr-16 -mt-16" />
+                </div>
+
+                <div className="relative z-10">
+                    <div className="flex items-center gap-4 mb-6">
+                        <div className="w-16 h-16 bg-white/20 backdrop-blur-sm rounded-2xl flex items-center justify-center">
+                            <TrendingUp className="w-9 h-9" />
+                        </div>
+                        <div>
+                            <h1 className="text-3xl font-black tracking-tight">학습 분석 대시보드</h1>
+                            <p className="text-white/70 font-bold">나의 TOEIC 학습 여정을 한눈에</p>
+                        </div>
+                    </div>
+
+                    {/* 현재 세션 상태 */}
+                    {isSessionActive && (
+                        <div className="bg-white/10 backdrop-blur-sm rounded-2xl p-6 border border-white/20">
+                            <div className="flex items-center gap-3 mb-4">
+                                <div className="w-3 h-3 bg-emerald-400 rounded-full animate-pulse"></div>
+                                <span className="font-bold text-sm uppercase tracking-widest text-emerald-300">세션 진행 중</span>
+                            </div>
+                            <div className="grid grid-cols-3 gap-6">
+                                <div>
+                                    <div className="text-3xl font-black">{progress.current}/{progress.total}</div>
+                                    <div className="text-sm text-white/60 font-bold">문제 진행</div>
+                                </div>
+                                <div>
+                                    <div className="text-3xl font-black">{session?.addedToNotebook.size || 0}</div>
+                                    <div className="text-sm text-white/60 font-bold">추가한 어휘</div>
+                                </div>
+                                <div>
+                                    <div className="text-3xl font-black">{durationMinutes}:{durationSeconds.toString().padStart(2, '0')}</div>
+                                    <div className="text-sm text-white/60 font-bold">진행 시간</div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            </div>
+
+            {/* 통계 카드들 */}
+            <div className="grid grid-cols-4 gap-6">
+                {[
+                    { icon: <Target className="w-7 h-7" />, value: totalStats.totalQuestions, label: '총 풀이 문제', color: 'bg-blue-500', textColor: 'text-blue-600' },
+                    { icon: <BookmarkPlus className="w-7 h-7" />, value: vocabCount, label: '저장한 어휘', color: 'bg-emerald-500', textColor: 'text-emerald-600' },
+                    { icon: <Clock className="w-7 h-7" />, value: formatTime(totalStats.totalTime), label: '총 학습 시간', color: 'bg-amber-500', textColor: 'text-amber-600' },
+                    { icon: <Zap className="w-7 h-7" />, value: `${totalStats.streak}일`, label: '연속 학습', color: 'bg-purple-500', textColor: 'text-purple-600' },
+                ].map((stat, i) => (
+                    <div key={i} className="bg-white rounded-[2rem] p-8 shadow-xl border border-slate-100 hover:shadow-2xl transition-all hover:-translate-y-1">
+                        <div className={`w-14 h-14 ${stat.color} rounded-2xl flex items-center justify-center text-white mb-6 shadow-lg`}>
+                            {stat.icon}
+                        </div>
+                        <div className={`text-4xl font-black ${stat.textColor} mb-2`}>{stat.value}</div>
+                        <div className="text-sm text-slate-400 font-bold uppercase tracking-widest">{stat.label}</div>
+                    </div>
+                ))}
+            </div>
+
+            {/* 주간 활동 표 */}
+            <div className="bg-white rounded-[3rem] p-10 shadow-xl border border-slate-100">
+                <div className="flex items-center gap-4 mb-8">
+                    <div className="w-12 h-12 bg-indigo-100 rounded-2xl flex items-center justify-center">
+                        <Calendar className="w-6 h-6 text-indigo-600" />
+                    </div>
+                    <div>
+                        <h2 className="text-xl font-black text-slate-800">주간 학습 활동</h2>
+                        <p className="text-sm text-slate-400 font-bold">최근 7일간 학습 현황</p>
+                    </div>
+                </div>
+
+                <div className="overflow-hidden rounded-2xl border border-slate-200">
+                    <table className="w-full">
+                        <thead className="bg-slate-50">
+                            <tr>
+                                <th className="px-6 py-4 text-left text-xs font-black text-slate-500 uppercase tracking-wider">요일</th>
+                                <th className="px-6 py-4 text-left text-xs font-black text-slate-500 uppercase tracking-wider">날짜</th>
+                                <th className="px-6 py-4 text-center text-xs font-black text-indigo-600 uppercase tracking-wider">문제</th>
+                                <th className="px-6 py-4 text-center text-xs font-black text-emerald-600 uppercase tracking-wider">어휘</th>
+                                <th className="px-6 py-4 text-center text-xs font-black text-amber-600 uppercase tracking-wider">학습 시간</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                            {last7Days.map((day, i) => (
+                                <tr key={i} className={`${i === 6 ? 'bg-indigo-50/50' : 'hover:bg-slate-50'} transition-colors`}>
+                                    <td className={`px-6 py-4 text-sm font-black ${i === 6 ? 'text-indigo-600' : 'text-slate-600'}`}>
+                                        {day.day}{i === 6 && <span className="ml-2 text-[10px] bg-indigo-100 text-indigo-600 px-2 py-0.5 rounded-full">오늘</span>}
+                                    </td>
+                                    <td className="px-6 py-4 text-sm text-slate-400 font-medium">{day.date.slice(5).replace('-', '/')}</td>
+                                    <td className="px-6 py-4 text-center">
+                                        <span className={`inline-flex items-center justify-center min-w-[2rem] px-2 py-1 rounded-lg text-sm font-black ${day.questions > 0 ? 'bg-indigo-100 text-indigo-700' : 'text-slate-300'}`}>
+                                            {day.questions}
+                                        </span>
+                                    </td>
+                                    <td className="px-6 py-4 text-center">
+                                        <span className={`inline-flex items-center justify-center min-w-[2rem] px-2 py-1 rounded-lg text-sm font-black ${day.vocab > 0 ? 'bg-emerald-100 text-emerald-700' : 'text-slate-300'}`}>
+                                            {day.vocab}
+                                        </span>
+                                    </td>
+                                    <td className="px-6 py-4 text-center">
+                                        <span className={`inline-flex items-center justify-center px-3 py-1 rounded-lg text-sm font-bold ${day.time > 0 ? 'bg-amber-100 text-amber-700' : 'text-slate-300'}`}>
+                                            {day.time > 0 ? formatTime(day.time) : '-'}
+                                        </span>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            {/* 학습 팁 */}
+            <div className="bg-gradient-to-r from-amber-50 to-orange-50 rounded-[2.5rem] p-8 border border-amber-100">
+                <div className="flex items-start gap-5">
+                    <div className="w-14 h-14 bg-amber-400 rounded-2xl flex items-center justify-center shadow-lg">
+                        <Sparkles className="w-7 h-7 text-white" />
+                    </div>
+                    <div>
+                        <h3 className="text-lg font-black text-amber-800 mb-2">오늘의 학습 팁</h3>
+                        <p className="text-amber-700 font-medium leading-relaxed">
+                            {totalStats.streak === 0
+                                ? "오늘 첫 학습을 시작해보세요! 매일 조금씩 꾸준히 하는 것이 실력 향상의 비결입니다."
+                                : totalStats.streak >= 7
+                                    ? `🔥 ${totalStats.streak}일 연속 학습 중! 대단해요! 이 페이스를 유지하면 목표 점수에 빠르게 도달할 수 있습니다.`
+                                    : `${totalStats.streak}일 연속 학습 중입니다. 7일 연속 달성까지 ${7 - totalStats.streak}일 남았어요!`
+                            }
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            {/* 데이터 없음 안내 */}
+            {historicalStats.length === 0 && !isSessionActive && (
+                <div className="text-center py-16">
+                    <div className="w-24 h-24 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                        <Brain className="w-12 h-12 text-slate-300" />
+                    </div>
+                    <h3 className="text-xl font-black text-slate-400 mb-2">아직 학습 기록이 없습니다</h3>
+                    <p className="text-slate-400 font-medium">AI 튜터 탭에서 첫 번째 문제를 풀어보세요!</p>
+                </div>
+            )}
+        </div>
+    );
+};
+
+export default LearningDashboard;

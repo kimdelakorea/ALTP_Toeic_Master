@@ -1,0 +1,747 @@
+{
+  "name": "TOEIC - Analyze Environment",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "analyze-environment",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-analyze",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "webhookId": "analyze-environment"
+    },
+    {
+      "parameters": {
+        "jsCode": "const { scoreData, envData, wrongAnswers } = $input.first().json.body;\n\nconst percentage = Math.round((scoreData.correct / scoreData.total) * 100);\n\nconst prompt = `당신은 TOEIC 학습 환경 분석 전문가입니다.\n\n다음 데이터를 바탕으로 학습자의 실전 환경 대응 능력을 분석해주세요:\n\n## 시험 점수 데이터\n- 맞은 문제 수: ${scoreData.correct} / ${scoreData.total}\n- 정답률: ${percentage}%\n\n## 시험 환경 설정\n- 프리셋: ${envData.preset}\n- 잔향 강도: ${envData.intensity}%\n- 소음 레벨: ${envData.noiseLevel}%\n\n## 틀린 문제\n${wrongAnswers.join('\\n')}\n\n한국어로 상세한 분석 리포트를 작성해주세요:\n1. 인지 부하 분석 (설정된 소음이 독해/청취 속도에 미친 영향)\n2. 환경 적응 제언 (이러한 소음 환경에서 집중력을 유지하는 팁)\n3. 다음 학습 방향 제시`;\n\nreturn { prompt };"
+      },
+      "id": "code-prepare-analyze",
+      "name": "Prepare Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [470, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.upstage.ai/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: \"solar-pro2\", messages: [ { role: \"system\", content: \"당신은 TOEIC 학습 환경 분석 전문가입니다.\" }, { role: \"user\", content: $json.prompt } ], temperature: 0.7, max_tokens: 2048 }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "http-analyze",
+      "name": "Upstage Chat API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [690, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CREDENTIAL_ID",
+          "name": "Upstage API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst content = response.choices[0].message.content;\n\nreturn { analysis: content };"
+      },
+      "id": "code-parse-analyze",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [910, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "respond-analyze",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1130, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Prepare Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Prompt": {
+      "main": [
+        [
+          {
+            "node": "Upstage Chat API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upstage Chat API": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 0,
+  "updatedAt": "2024-01-01T00:00:00.000Z",
+  "versionId": "1"
+}
+
+{
+  "name": "TOEIC - Extract Question (OCR)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "extract-question",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-extract",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "webhookId": "extract-question"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Convert base64 to binary for OCR API\nconst { base64Image } = $input.first().json.body;\n\n// Create binary data from base64\nconst binaryData = Buffer.from(base64Image, 'base64');\n\nreturn {\n  binary: {\n    data: {\n      data: base64Image,\n      mimeType: 'image/jpeg',\n      fileName: 'image.jpg'\n    }\n  },\n  json: { base64Image }\n};"
+      },
+      "id": "code-prepare-binary",
+      "name": "Prepare Binary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [470, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.upstage.ai/v1/document-digitization",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "model",
+              "value": "ocr"
+            },
+            {
+              "name": "document",
+              "parameterType": "formBinaryData",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "http-ocr",
+      "name": "Upstage OCR API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [690, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CREDENTIAL_ID",
+          "name": "Upstage API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract text from OCR response\nconst ocrResponse = $input.first().json;\n\n// Combine all text from pages\nlet extractedText = '';\nif (ocrResponse.pages) {\n  extractedText = ocrResponse.pages.map(p => p.text || '').join('\\n');\n} else if (ocrResponse.text) {\n  extractedText = ocrResponse.text;\n}\n\nreturn { extractedText };"
+      },
+      "id": "code-extract-text",
+      "name": "Extract Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [910, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.upstage.ai/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: \"solar-pro2\", messages: [ { role: \"system\", content: \"당신은 TOEIC 문제 분석 전문가입니다. 반드시 JSON 형식으로만 응답하세요.\" }, { role: \"user\", content: `다음은 TOEIC 문제 이미지에서 추출한 텍스트입니다:\\n---\\n${$json.extractedText}\\n---\\n\\n이 텍스트를 분석하여 TOEIC 문제를 다음 JSON 형식으로 변환해주세요:\\n{\\n  \"questions\": [\\n    {\\n      \"questionNumber\": \"101\",\\n      \"text\": \"문제 본문\",\\n      \"passage\": \"지문 (있을 경우, 없으면 빈 문자열)\",\\n      \"options\": {\"A\": \"선택지A\", \"B\": \"선택지B\", \"C\": \"선택지C\", \"D\": \"선택지D\"},\\n      \"part\": 5\\n    }\\n  ]\\n}\\n\\n주의:\\n1. Part 5/6/7 구조를 분석해서 part 필드에 숫자로 입력하세요.\\n2. 모든 보기(A, B, C, D)를 정확히 매칭하세요.\\n3. 문제 번호가 있으면 questionNumber에 포함하세요.` } ], temperature: 0.5, max_tokens: 2048 }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "http-parse-question",
+      "name": "Parse to Question Format",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1130, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CREDENTIAL_ID",
+          "name": "Upstage API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nlet content = response.choices[0].message.content;\n\n// Remove markdown code blocks if present\ncontent = content.replace(/```json\\n?/g, '').replace(/```\\n?/g, '').trim();\n\ntry {\n  const parsed = JSON.parse(content);\n  // Ensure questions array exists\n  if (!parsed.questions) {\n    return { questions: [] };\n  }\n  return parsed;\n} catch (e) {\n  return { questions: [] };\n}"
+      },
+      "id": "code-parse-final",
+      "name": "Parse Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1350, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "respond-extract",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1570, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Prepare Binary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Binary": {
+      "main": [
+        [
+          {
+            "node": "Upstage OCR API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upstage OCR API": {
+      "main": [
+        [
+          {
+            "node": "Extract Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Text": {
+      "main": [
+        [
+          {
+            "node": "Parse to Question Format",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse to Question Format": {
+      "main": [
+        [
+          {
+            "node": "Parse Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 0,
+  "updatedAt": "2024-01-01T00:00:00.000Z",
+  "versionId": "1"
+}
+
+{
+  "name": "TOEIC - Suggested Vocab",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "suggested-vocab",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-suggested",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "webhookId": "suggested-vocab"
+    },
+    {
+      "parameters": {
+        "jsCode": "const { question, excludeWords = [] } = $input.first().json.body;\n\nconst excludePart = excludeWords.length > 0 \n  ? `\\n\\n제외할 단어: ${excludeWords.join(', ')}` \n  : '';\n\nconst prompt = `다음 TOEIC 문제에서 핵심 어휘 3개를 추출해주세요. 대화 마지막에 '주요 어휘 체크'로 언급될 만한 중요한 단어여야 합니다.${excludePart}\n\n문제: ${question.text}\n보기: A:${question.options.A}, B:${question.options.B}, C:${question.options.C}, D:${question.options.D}\n${question.passage ? `지문: ${question.passage}` : ''}\n\n다음 JSON 배열 형식으로만 응답하세요:\n[\n  {\"word\": \"단어1\", \"meaning\": \"뜻1\", \"exampleSentence\": \"예문1\", \"idioms\": [], \"collocations\": [], \"pairings\": []},\n  {\"word\": \"단어2\", \"meaning\": \"뜻2\", \"exampleSentence\": \"예문2\", \"idioms\": [], \"collocations\": [], \"pairings\": []},\n  {\"word\": \"단어3\", \"meaning\": \"뜻3\", \"exampleSentence\": \"예문3\", \"idioms\": [], \"collocations\": [], \"pairings\": []}\n]`;\n\nreturn { prompt };"
+      },
+      "id": "code-prepare-suggested",
+      "name": "Prepare Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [470, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.upstage.ai/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: \"solar-pro2\", messages: [ { role: \"system\", content: \"당신은 TOEIC 어휘 분석 전문가입니다. 반드시 JSON 배열 형식으로만 응답하세요.\" }, { role: \"user\", content: $json.prompt } ], temperature: 0.7, max_tokens: 1500 }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "http-suggested",
+      "name": "Upstage Chat API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [690, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CREDENTIAL_ID",
+          "name": "Upstage API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nlet content = response.choices[0].message.content;\n\n// Remove markdown code blocks if present\ncontent = content.replace(/```json\\n?/g, '').replace(/```\\n?/g, '').trim();\n\ntry {\n  return JSON.parse(content);\n} catch (e) {\n  return [];\n}"
+      },
+      "id": "code-parse-suggested",
+      "name": "Parse Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [910, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "respond-suggested",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1130, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Prepare Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Prompt": {
+      "main": [
+        [
+          {
+            "node": "Upstage Chat API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upstage Chat API": {
+      "main": [
+        [
+          {
+            "node": "Parse Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 0,
+  "updatedAt": "2024-01-01T00:00:00.000Z",
+  "versionId": "1"
+}
+
+{
+  "name": "TOEIC - AI Tutor",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "tutor",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-tutor",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "webhookId": "tutor"
+    },
+    {
+      "parameters": {
+        "jsCode": "const { history, question, systemInstruction } = $input.first().json.body;\n\n// Build the full system instruction with question context\nconst fullSystemInstruction = `${systemInstruction}\n\n[필수 단계별 상호작용 지침]\n1. 현재 문제는 다음과 같습니다:\n   - 질문: ${question.text}\n   - 보기: A:${question.options.A}, B:${question.options.B}, C:${question.options.C}, D:${question.options.D}\n   ${question.passage ? `- 지문: ${question.passage}` : ''}\n\n2. [핵심 명령] 만약 사용자가 \"정답과 해설 논리를 바로 알려주세요!\"라고 요청한다면, 학습자 유도 질문을 즉시 멈추고 해당 문제의 정답 번호와 문법적/문맥적 근거를 가장 상세하고 친절하게 설명하세요.\n\n3. 일반적인 대화 흐름:\n   - 학습자가 선택한 번호와 그 이유에 대해서만 먼저 심층 분석한다.\n   - 틀렸다면 그 번호의 논리적 오류를 지적하고, 정답 번호를 공개한 뒤 \"왜 이게 정답이 되는지 직접 설명해보세요\"라고 사고 교정을 유도한다.\n   - 학습자가 정답의 근거를 본인의 말로 올바르게 설명할 때까지 힌트를 주며 대화를 이어간다.\n   - 학습자가 정답 논리를 완성하거나 즉시 해설을 요청한 경우, 칭찬과 함께 \"주요 어휘 체크\"라며 핵심 단어 2-3개를 짚어주고 대화를 마무리한다.`;\n\n// Convert history to OpenAI format\nconst messages = [\n  { role: \"system\", content: fullSystemInstruction },\n  ...history.map(msg => ({\n    role: msg.role === 'user' ? 'user' : 'assistant',\n    content: msg.content\n  }))\n];\n\nreturn { messages };"
+      },
+      "id": "code-prepare-tutor",
+      "name": "Prepare Messages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [470, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.upstage.ai/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: \"solar-pro2\", messages: $json.messages, temperature: 0.7, max_tokens: 2048 }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "http-tutor",
+      "name": "Upstage Chat API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [690, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CREDENTIAL_ID",
+          "name": "Upstage API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst content = response.choices[0].message.content;\n\nreturn { response: content || \"죄송합니다. 요청을 처리할 수 없습니다.\" };"
+      },
+      "id": "code-parse-tutor",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [910, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "respond-tutor",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1130, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Prepare Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Messages": {
+      "main": [
+        [
+          {
+            "node": "Upstage Chat API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upstage Chat API": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 0,
+  "updatedAt": "2024-01-01T00:00:00.000Z",
+  "versionId": "1"
+}
+
+{
+  "name": "TOEIC - Vocab Search",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "vocab-search",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-vocab",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "webhookId": "vocab-search"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.upstage.ai/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: \"solar-pro2\", messages: [ { role: \"system\", content: \"당신은 TOEIC 영어 단어 분석 전문가입니다. 반드시 JSON 형식으로만 응답하세요.\" }, { role: \"user\", content: `다음 영어 단어를 분석해주세요: \"${$json.body.word}\"\n\n다음 JSON 형식으로만 응답하세요:\n{\n  \"meaning\": \"한국어 뜻\",\n  \"exampleSentence\": \"TOEIC 스타일 예문\",\n  \"idioms\": [\"관련 숙어 1\", \"관련 숙어 2\"],\n  \"collocations\": [\"자주 쓰이는 표현 1\", \"자주 쓰이는 표현 2\"],\n  \"pairings\": [\"짝을 이루는 단어 1\", \"짝을 이루는 단어 2\"]\n}` } ], temperature: 0.7, max_tokens: 1024 }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "http-vocab",
+      "name": "Upstage Chat API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [470, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CREDENTIAL_ID",
+          "name": "Upstage API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse the response from Upstage API\nconst response = $input.first().json;\nlet content = response.choices[0].message.content;\n\n// Remove markdown code blocks if present\ncontent = content.replace(/```json\\n?/g, '').replace(/```\\n?/g, '').trim();\n\ntry {\n  return JSON.parse(content);\n} catch (e) {\n  return {\n    meaning: content,\n    exampleSentence: \"\",\n    idioms: [],\n    collocations: [],\n    pairings: []\n  };\n}"
+      },
+      "id": "code-vocab",
+      "name": "Parse Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [690, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "respond-vocab",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [910, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Upstage Chat API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upstage Chat API": {
+      "main": [
+        [
+          {
+            "node": "Parse Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 0,
+  "updatedAt": "2024-01-01T00:00:00.000Z",
+  "versionId": "1"
+}

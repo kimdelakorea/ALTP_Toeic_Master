@@ -1,0 +1,59 @@
+1
+00:00:00,000 --> 00:00:03,000
+Welcome to the TOEIC Listening Test.
+
+2
+00:00:03,500 --> 00:00:06,500
+This is Part 1. Photographs.
+
+3
+00:00:07,000 --> 00:00:11,000
+For each question, you will see a picture.
+
+4
+00:00:11,500 --> 00:00:16,000
+You will hear four statements about the picture.
+
+5
+00:00:16,500 --> 00:00:21,000
+Choose the statement that best describes the picture.
+
+6
+00:00:22,000 --> 00:00:25,000
+Number 1. Look at the picture.
+
+7
+00:00:26,000 --> 00:00:28,500
+(A) The woman is reading a book.
+
+8
+00:00:29,000 --> 00:00:31,500
+(B) The woman is typing on a keyboard.
+
+9
+00:00:32,000 --> 00:00:34,500
+(C) The woman is talking on the phone.
+
+10
+00:00:35,000 --> 00:00:37,500
+(D) The woman is writing on a whiteboard.
+
+11
+00:00:40,000 --> 00:00:43,000
+Number 2. Look at the picture.
+
+12
+00:00:44,000 --> 00:00:46,500
+(A) They are shaking hands.
+
+13
+00:00:47,000 --> 00:00:49,500
+(B) They are having a meeting.
+
+14
+00:00:50,000 --> 00:00:52,500
+(C) They are walking outside.
+
+15
+00:00:53,000 --> 00:00:55,500
+(D) They are eating lunch together.

@@ -1,0 +1,118 @@
+{
+  "name": "TOEIC - Vocab Search",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "vocab-search",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-vocab",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "webhookId": "vocab-search"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.upstage.ai/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: \"solar-pro2\", messages: [ { role: \"system\", content: \"당신은 TOEIC 영어 단어 분석 전문가입니다. 반드시 JSON 형식으로만 응답하세요.\" }, { role: \"user\", content: `다음 영어 단어를 분석해주세요: \"${$json.body.word}\"\n\n다음 JSON 형식으로만 응답하세요:\n{\n  \"meaning\": \"한국어 뜻\",\n  \"exampleSentence\": \"TOEIC 스타일 예문\",\n  \"idioms\": [\"관련 숙어 1\", \"관련 숙어 2\"],\n  \"collocations\": [\"자주 쓰이는 표현 1\", \"자주 쓰이는 표현 2\"],\n  \"pairings\": [\"짝을 이루는 단어 1\", \"짝을 이루는 단어 2\"]\n}` } ], temperature: 0.7, max_tokens: 1024 }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "http-vocab",
+      "name": "Upstage Chat API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [470, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CREDENTIAL_ID",
+          "name": "Upstage API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse the response from Upstage API\nconst response = $input.first().json;\nlet content = response.choices[0].message.content;\n\n// Remove markdown code blocks if present\ncontent = content.replace(/```json\\n?/g, '').replace(/```\\n?/g, '').trim();\n\ntry {\n  return JSON.parse(content);\n} catch (e) {\n  return {\n    meaning: content,\n    exampleSentence: \"\",\n    idioms: [],\n    collocations: [],\n    pairings: []\n  };\n}"
+      },
+      "id": "code-vocab",
+      "name": "Parse Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [690, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "respond-vocab",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [910, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Upstage Chat API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upstage Chat API": {
+      "main": [
+        [
+          {
+            "node": "Parse Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 0,
+  "updatedAt": "2024-01-01T00:00:00.000Z",
+  "versionId": "1"
+}
