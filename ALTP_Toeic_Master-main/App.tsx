@@ -53,19 +53,27 @@ const App: React.FC = () => {
     const timer = setInterval(() => {
       if (activeTab === 'dashboard') return; // 대시보드는 학습 시간에서 제외
 
-      const today = new Date().toISOString().split('T')[0];
+      const now = new Date();
+      const today = now.toISOString().split('T')[0];
+      const currentHour = now.getHours();
       const savedStats = localStorage.getItem('toeic_learning_stats');
       const stats = savedStats ? JSON.parse(savedStats) : [];
 
       const todayIdx = stats.findIndex((s: { date: string }) => s.date === today);
       if (todayIdx >= 0) {
         stats[todayIdx].timeSpent = (stats[todayIdx].timeSpent || 0) + 1; // 1분 추가
+        // 시간대별 학습 시간 기록
+        if (!stats[todayIdx].hourlyData) {
+          stats[todayIdx].hourlyData = {};
+        }
+        stats[todayIdx].hourlyData[currentHour] = (stats[todayIdx].hourlyData[currentHour] || 0) + 1;
       } else {
         stats.push({
           date: today,
           questionsCompleted: 0,
           vocabAdded: 0,
           timeSpent: 1,
+          hourlyData: { [currentHour]: 1 },
         });
       }
 

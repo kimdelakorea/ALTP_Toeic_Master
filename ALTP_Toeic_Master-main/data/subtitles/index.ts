@@ -55,13 +55,14 @@ export const loadSubtitles = async (mediaId: string): Promise<SubtitleCue[]> => 
         return customSubtitles[mediaId];
     }
 
-    // 2. 샘플 자막에서 확인
+    // 2. 샘플 자막에서 확인 (미디어 ID가 정확히 일치하는 경우만)
     if (sampleSubtitles[mediaId]) {
         return sampleSubtitles[mediaId];
     }
 
-    // 3. 기본 자막 반환 (테스트용)
-    return sampleSubtitles['default'];
+    // 3. 기본 자막 반환하지 않음 (빈 배열 반환)
+    // 사용자가 수동으로 자막을 업로드하거나 YouTube 자막을 사용해야 함
+    return [];
 };
 
 // 모든 사용 가능한 자막 목록

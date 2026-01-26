@@ -147,6 +147,11 @@ const LCSimulator: React.FC = () => {
   const [youtubeUrl, setYoutubeUrl] = useState('');
   const [showYoutubeInput, setShowYoutubeInput] = useState(false);
 
+  // YouTube native captions toggle
+  const [useYoutubeCaptions, setUseYoutubeCaptions] = useState(true);
+  const savedTimeRef = useRef<number>(0);
+  const wasPlayingRef = useRef<boolean>(false);
+
   // Saved Playlists
   const [savedPlaylists, setSavedPlaylists] = useState<SavedPlaylist[]>([]);
   const [showPlaylistManager, setShowPlaylistManager] = useState(false);
@@ -154,6 +159,10 @@ const LCSimulator: React.FC = () => {
 
   // Drag and drop
   const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
+
+  // Player controls visibility (auto-hide)
+  const [showControls, setShowControls] = useState(true);
+  const controlsTimeoutRef = useRef<number | null>(null);
 
   // Refs
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -528,6 +537,24 @@ const LCSimulator: React.FC = () => {
     setDuration(event.target.getDuration());
     event.target.setPlaybackRate(playbackRate);
     event.target.setVolume(volume * 100);
+
+    // Restore saved position after caption toggle
+    if (savedTimeRef.current > 0) {
+      event.target.seekTo(savedTimeRef.current, true);
+      setCurrentTime(savedTimeRef.current);
+      if (wasPlayingRef.current) {
+        event.target.playVideo();
+      }
+      savedTimeRef.current = 0;
+      wasPlayingRef.current = false;
+    }
+  };
+
+  // Toggle YouTube captions while preserving playback position
+  const toggleYoutubeCaptions = () => {
+    savedTimeRef.current = currentTime;
+    wasPlayingRef.current = isPlaying;
+    setUseYoutubeCaptions(!useYoutubeCaptions);
   };
 
   const onYoutubeStateChange = (event: YouTubeEvent) => {
@@ -578,15 +605,60 @@ const LCSimulator: React.FC = () => {
 
   const VolumeIcon = volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2;
 
+  // Show controls and reset auto-hide timer
+  const handlePlayerInteraction = useCallback(() => {
+    setShowControls(true);
+
+    // Clear existing timeout
+    if (controlsTimeoutRef.current) {
+      clearTimeout(controlsTimeoutRef.current);
+    }
+
+    // Hide controls after 3 seconds of inactivity
+    controlsTimeoutRef.current = window.setTimeout(() => {
+      if (isPlaying) {
+        setShowControls(false);
+      }
+    }, 3000);
+  }, [isPlaying]);
+
+  // Always show controls when paused
+  useEffect(() => {
+    if (!isPlaying) {
+      setShowControls(true);
+      if (controlsTimeoutRef.current) {
+        clearTimeout(controlsTimeoutRef.current);
+      }
+    } else {
+      // Start auto-hide timer when playback starts
+      handlePlayerInteraction();
+    }
+  }, [isPlaying, handlePlayerInteraction]);
+
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (controlsTimeoutRef.current) {
+        clearTimeout(controlsTimeoutRef.current);
+      }
+    };
+  }, []);
+
   return (
     <div className="max-w-7xl mx-auto grid lg:grid-cols-[1fr_400px] gap-8 animate-fadeIn">
       <div className="space-y-6">
         {/* Main Player */}
-        <div className="bg-slate-900 rounded-[3rem] shadow-2xl overflow-hidden aspect-video relative flex items-center justify-center border-8 border-white">
+        <div
+          className="bg-slate-900 rounded-[3rem] shadow-2xl overflow-hidden aspect-video relative flex items-center justify-center border-8 border-white cursor-pointer"
+          onMouseMove={handlePlayerInteraction}
+          onMouseEnter={handlePlayerInteraction}
+          onClick={handlePlayerInteraction}
+        >
           {currentMedia ? (
             currentMedia.type === 'youtube' ? (
-              <div className="w-full h-full">
+              <div className="w-full h-full relative">
                 <YouTube
+                  key={`${currentMedia.youtubeId}-${useYoutubeCaptions}`}
                   videoId={currentMedia.youtubeId}
                   className="w-full h-full"
                   iframeClassName="w-full h-full"
@@ -595,28 +667,53 @@ const LCSimulator: React.FC = () => {
                     width: '100%',
                     playerVars: {
                       controls: 0,
-                      autoplay: 0,
+                      autoplay: isPlaying ? 1 : 0,
                       modestbranding: 1,
                       rel: 0,
+                      cc_load_policy: useYoutubeCaptions ? 1 : 0,
+                      cc_lang_pref: 'ko',
+                      hl: 'ko',
                     },
                   }}
                   onReady={onYoutubeReady}
                   onStateChange={onYoutubeStateChange}
                 />
+                {/* Transparent overlay to capture mouse events over YouTube iframe */}
+                <div
+                  className="absolute inset-0 z-10 cursor-pointer"
+                  onMouseMove={handlePlayerInteraction}
+                  onMouseEnter={handlePlayerInteraction}
+                  onClick={(e) => {
+                    handlePlayerInteraction();
+                    togglePlay();
+                  }}
+                />
               </div>
             ) : currentMedia.type === 'video' ? (
-              <video
-                ref={videoRef}
-                src={currentMedia.url}
-                className="w-full h-full object-contain"
-                onTimeUpdate={() => {
-                  handleTimeUpdate();
-                  if (videoRef.current) setCurrentTime(videoRef.current.currentTime);
-                }}
-                onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
-                onEnded={onMediaEnd}
-                playsInline
-              />
+              <div className="w-full h-full relative">
+                <video
+                  ref={videoRef}
+                  src={currentMedia.url}
+                  className="w-full h-full object-contain"
+                  onTimeUpdate={() => {
+                    handleTimeUpdate();
+                    if (videoRef.current) setCurrentTime(videoRef.current.currentTime);
+                  }}
+                  onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
+                  onEnded={onMediaEnd}
+                  playsInline
+                />
+                {/* Click overlay for local video */}
+                <div
+                  className="absolute inset-0 z-10 cursor-pointer"
+                  onMouseMove={handlePlayerInteraction}
+                  onMouseEnter={handlePlayerInteraction}
+                  onClick={() => {
+                    handlePlayerInteraction();
+                    togglePlay();
+                  }}
+                />
+              </div>
             ) : (
               <div className="flex flex-col items-center gap-8">
                 <div className="w-32 h-32 bg-white/10 rounded-full flex items-center justify-center animate-pulse">
@@ -649,7 +746,7 @@ const LCSimulator: React.FC = () => {
 
           {/* Subtitle display - only show for video, not audio */}
           {showSubtitles && currentCue && currentMedia?.type !== 'audio' && (
-            <div className="absolute bottom-32 left-4 right-4 text-center">
+            <div className="absolute bottom-32 left-4 right-4 text-center z-20 pointer-events-none">
               <div className="inline-block bg-black/80 text-white px-6 py-3 rounded-2xl text-lg font-bold">
                 {currentCue.text}
               </div>
@@ -657,7 +754,7 @@ const LCSimulator: React.FC = () => {
           )}
 
           {/* Player Controls Overlay */}
-          <div className="absolute bottom-0 left-0 right-0 p-8 bg-gradient-to-t from-black/80 via-black/40 to-transparent">
+          <div className={`absolute bottom-0 left-0 right-0 p-8 bg-gradient-to-t from-black/80 via-black/40 to-transparent transition-opacity duration-300 z-20 ${showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
             <div className="flex flex-col gap-4">
               {/* Progress bar with loop markers */}
               <div className="relative">
@@ -845,24 +942,62 @@ const LCSimulator: React.FC = () => {
                 자막 설정
                 {isSubtitleLoading && <Loader2 className="w-3 h-3 animate-spin text-indigo-400" />}
               </h4>
-              <div className="flex gap-2 mb-3">
-                <label className="flex-1 cursor-pointer">
-                  <div className="px-4 py-2.5 bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 rounded-xl text-xs font-bold text-center transition-all">
-                    {subtitles.length > 0 ? `${subtitles.length}개 자막 로드됨` : '자막 파일 업로드 (SRT/VTT)'}
+
+              {/* YouTube native captions toggle */}
+              {currentMedia?.type === 'youtube' && (
+                <div className="flex items-center justify-between p-3 bg-red-50 rounded-xl mb-3 border border-red-100">
+                  <div className="flex items-center gap-2">
+                    <Youtube className="w-4 h-4 text-red-500" />
+                    <span className="text-xs font-bold text-red-700">YouTube 자막 사용</span>
+                  </div>
+                  <button
+                    onClick={toggleYoutubeCaptions}
+                    className={`px-3 py-1.5 rounded-lg text-[10px] font-black transition-all ${useYoutubeCaptions ? 'bg-red-500 text-white' : 'bg-white text-red-500 border border-red-200'}`}
+                  >
+                    {useYoutubeCaptions ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+              )}
+
+              {/* 수동 자막 업로드 - 로컬 영상용 또는 YouTube 추가 자막 */}
+              {(currentMedia?.type !== 'youtube' || subtitles.length > 0) && (
+                <div className="flex gap-2 mb-3">
+                  <label className="flex-1 cursor-pointer">
+                    <div className="px-4 py-2.5 bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 rounded-xl text-xs font-bold text-center transition-all">
+                      {subtitles.length > 0 ? `${subtitles.length}개 자막 로드됨` : '자막 파일 업로드 (SRT/VTT)'}
+                    </div>
+                    <input type="file" accept=".srt,.vtt" className="hidden" onChange={handleSubtitleUpload} />
+                  </label>
+                  <button
+                    onClick={toggleSubtitleVisibility}
+                    className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${showSubtitles ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-500'}`}
+                  >
+                    <Subtitles className="w-4 h-4" />
+                    {showSubtitles ? '자막 ON' : '자막 OFF'}
+                  </button>
+                </div>
+              )}
+
+              {/* YouTube 영상에서 수동 자막 업로드 옵션 */}
+              {currentMedia?.type === 'youtube' && subtitles.length === 0 && (
+                <label className="block cursor-pointer mb-3">
+                  <div className="px-4 py-2.5 bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 rounded-xl text-xs font-bold text-center transition-all text-slate-500">
+                    + 수동 자막 파일 추가 (SRT/VTT)
                   </div>
                   <input type="file" accept=".srt,.vtt" className="hidden" onChange={handleSubtitleUpload} />
                 </label>
-                <button
-                  onClick={toggleSubtitleVisibility}
-                  className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${showSubtitles ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-500'}`}
-                >
-                  <Subtitles className="w-4 h-4" />
-                  {showSubtitles ? '자막 ON' : '자막 OFF'}
-                </button>
-              </div>
+              )}
+
+              {currentMedia?.type === 'youtube' && (
+                <p className="text-[9px] text-slate-500 font-medium mb-2">
+                  {useYoutubeCaptions
+                    ? '✓ YouTube 내장 자막이 활성화되었습니다.'
+                    : 'ⓘ YouTube 내장 자막이 비활성화되었습니다.'}
+                </p>
+              )}
               {subtitles.length > 0 && (
                 <p className="text-[9px] text-emerald-600 font-bold flex items-center gap-1">
-                  ✓ 자막이 자동으로 로드되었습니다. 재생 시 화면에 표시됩니다.
+                  ✓ 수동 자막 {subtitles.length}개 로드됨 - 자막 ON/OFF로 표시 제어
                 </p>
               )}
             </div>

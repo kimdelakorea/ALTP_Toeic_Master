@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import {
     BarChart3, Clock, BookOpen, Target, TrendingUp,
     Award, Brain, Zap, Calendar, ChevronRight, Sparkles,
-    CheckCircle2, XCircle, BookmarkPlus, Trash2, AlertTriangle, RotateCcw, Info
+    CheckCircle2, XCircle, BookmarkPlus, Trash2, AlertTriangle, RotateCcw, Info,
+    X, ChevronLeft
 } from 'lucide-react';
 import { useSession } from '../contexts/SessionContext';
 
@@ -11,6 +12,7 @@ interface DailyStats {
     questionsCompleted: number;
     vocabAdded: number;
     timeSpent: number; // minutes
+    hourlyData?: { [hour: number]: number }; // 시간대별 학습 시간 (분)
 }
 
 interface Props {
@@ -33,6 +35,14 @@ const LearningDashboard: React.FC<Props> = ({ vocabCount, onResetData }) => {
     // 초기화 모달 상태
     const [showResetModal, setShowResetModal] = useState(false);
     const [resetType, setResetType] = useState<'stats' | 'all'>('stats');
+
+    // 캘린더 모달 상태
+    const [showCalendarModal, setShowCalendarModal] = useState(false);
+    const [calendarMonth, setCalendarMonth] = useState(new Date());
+
+    // 학습 시간 그래프 모달 상태
+    const [showTimeGraphModal, setShowTimeGraphModal] = useState(false);
+    const [selectedGraphDate, setSelectedGraphDate] = useState(new Date().toISOString().split('T')[0]);
 
     // 학습 데이터 초기화 함수
     const resetLearningData = (type: 'stats' | 'all') => {
@@ -128,6 +138,10 @@ const LearningDashboard: React.FC<Props> = ({ vocabCount, onResetData }) => {
                     else break;
                 }
                 setTotalStats({ ...totals, streak });
+            } else {
+                // localStorage가 비어있으면 상태도 초기화
+                setHistoricalStats([]);
+                setTotalStats({ totalQuestions: 0, totalVocab: 0, totalTime: 0, streak: 0 });
             }
         }, 1000);
         return () => clearInterval(interval);
@@ -225,17 +239,24 @@ const LearningDashboard: React.FC<Props> = ({ vocabCount, onResetData }) => {
             {/* 통계 카드들 */}
             <div className="grid grid-cols-4 gap-6">
                 {[
-                    { icon: <Target className="w-7 h-7" />, value: totalStats.totalQuestions, label: '총 풀이 문제', color: 'bg-blue-500', textColor: 'text-blue-600' },
-                    { icon: <BookmarkPlus className="w-7 h-7" />, value: vocabCount, label: '저장한 어휘', color: 'bg-emerald-500', textColor: 'text-emerald-600' },
-                    { icon: <Clock className="w-7 h-7" />, value: formatTime(totalStats.totalTime), label: '총 학습 시간', color: 'bg-amber-500', textColor: 'text-amber-600' },
-                    { icon: <Zap className="w-7 h-7" />, value: `${totalStats.streak}일`, label: '연속 학습', color: 'bg-purple-500', textColor: 'text-purple-600' },
+                    { icon: <Target className="w-7 h-7" />, value: totalStats.totalQuestions, label: '총 풀이 문제', color: 'bg-blue-500', textColor: 'text-blue-600', clickable: false },
+                    { icon: <BookmarkPlus className="w-7 h-7" />, value: vocabCount, label: '저장한 어휘', color: 'bg-emerald-500', textColor: 'text-emerald-600', clickable: false },
+                    { icon: <Clock className="w-7 h-7" />, value: formatTime(totalStats.totalTime), label: '총 학습 시간', color: 'bg-amber-500', textColor: 'text-amber-600', clickable: true, onClick: () => setShowTimeGraphModal(true) },
+                    { icon: <Zap className="w-7 h-7" />, value: `${totalStats.streak}일`, label: '연속 학습', color: 'bg-purple-500', textColor: 'text-purple-600', clickable: false },
                 ].map((stat, i) => (
-                    <div key={i} className="bg-white rounded-[2rem] p-8 shadow-xl border border-slate-100 hover:shadow-2xl transition-all hover:-translate-y-1">
+                    <div
+                        key={i}
+                        onClick={stat.clickable ? stat.onClick : undefined}
+                        className={`bg-white rounded-[2rem] p-8 shadow-xl border border-slate-100 hover:shadow-2xl transition-all hover:-translate-y-1 ${stat.clickable ? 'cursor-pointer ring-2 ring-transparent hover:ring-amber-300' : ''}`}
+                    >
                         <div className={`w-14 h-14 ${stat.color} rounded-2xl flex items-center justify-center text-white mb-6 shadow-lg`}>
                             {stat.icon}
                         </div>
                         <div className={`text-4xl font-black ${stat.textColor} mb-2`}>{stat.value}</div>
-                        <div className="text-sm text-slate-400 font-bold uppercase tracking-widest">{stat.label}</div>
+                        <div className="text-sm text-slate-400 font-bold uppercase tracking-widest">
+                            {stat.label}
+                            {stat.clickable && <span className="text-amber-500 text-[10px] ml-1">(클릭)</span>}
+                        </div>
                     </div>
                 ))}
             </div>
@@ -243,12 +264,19 @@ const LearningDashboard: React.FC<Props> = ({ vocabCount, onResetData }) => {
             {/* 주간 활동 표 */}
             <div className="bg-white rounded-[3rem] p-10 shadow-xl border border-slate-100">
                 <div className="flex items-center gap-4 mb-8">
-                    <div className="w-12 h-12 bg-indigo-100 rounded-2xl flex items-center justify-center">
+                    <button
+                        onClick={() => {
+                            setCalendarMonth(new Date());
+                            setShowCalendarModal(true);
+                        }}
+                        className="w-12 h-12 bg-indigo-100 rounded-2xl flex items-center justify-center hover:bg-indigo-200 transition-all active:scale-95 cursor-pointer"
+                        title="월간 캘린더 보기"
+                    >
                         <Calendar className="w-6 h-6 text-indigo-600" />
-                    </div>
+                    </button>
                     <div>
                         <h2 className="text-xl font-black text-slate-800">주간 학습 활동</h2>
-                        <p className="text-sm text-slate-400 font-bold">최근 7일간 학습 현황</p>
+                        <p className="text-sm text-slate-400 font-bold">최근 7일간 학습 현황 <span className="text-indigo-500">(캘린더 아이콘 클릭)</span></p>
                     </div>
                 </div>
 
@@ -337,6 +365,345 @@ const LearningDashboard: React.FC<Props> = ({ vocabCount, onResetData }) => {
                     </div>
                     <h3 className="text-xl font-black text-slate-400 mb-2">아직 학습 기록이 없습니다</h3>
                     <p className="text-slate-400 font-medium">AI 튜터 탭에서 첫 번째 문제를 풀어보세요!</p>
+                </div>
+            )}
+
+            {/* 캘린더 모달 */}
+            {showCalendarModal && (
+                <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
+                    <div className="bg-white rounded-[2.5rem] p-8 max-w-lg w-full mx-4 shadow-2xl animate-pop">
+                        {/* 모달 헤더 */}
+                        <div className="flex items-center justify-between mb-6">
+                            <div className="flex items-center gap-3">
+                                <button
+                                    onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1))}
+                                    className="p-2 hover:bg-slate-100 rounded-xl transition-all"
+                                >
+                                    <ChevronLeft className="w-5 h-5 text-slate-600" />
+                                </button>
+                                <h2 className="text-xl font-black text-slate-800">
+                                    {calendarMonth.getFullYear()}년 {calendarMonth.getMonth() + 1}월
+                                </h2>
+                                <button
+                                    onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1))}
+                                    className="p-2 hover:bg-slate-100 rounded-xl transition-all"
+                                >
+                                    <ChevronRight className="w-5 h-5 text-slate-600" />
+                                </button>
+                            </div>
+                            <button
+                                onClick={() => setShowCalendarModal(false)}
+                                className="p-2 hover:bg-slate-100 rounded-xl transition-all"
+                            >
+                                <X className="w-6 h-6 text-slate-400" />
+                            </button>
+                        </div>
+
+                        {/* 요일 헤더 */}
+                        <div className="grid grid-cols-7 gap-1 mb-2">
+                            {['일', '월', '화', '수', '목', '금', '토'].map(day => (
+                                <div key={day} className="text-center text-xs font-bold text-slate-400 py-2">
+                                    {day}
+                                </div>
+                            ))}
+                        </div>
+
+                        {/* 달력 그리드 */}
+                        <div className="grid grid-cols-7 gap-1">
+                            {(() => {
+                                const year = calendarMonth.getFullYear();
+                                const month = calendarMonth.getMonth();
+                                const firstDay = new Date(year, month, 1).getDay();
+                                const daysInMonth = new Date(year, month + 1, 0).getDate();
+                                const today = new Date().toISOString().split('T')[0];
+
+                                const cells = [];
+
+                                // 빈 셀 (이전 달)
+                                for (let i = 0; i < firstDay; i++) {
+                                    cells.push(<div key={`empty-${i}`} className="h-20"></div>);
+                                }
+
+                                // 날짜 셀
+                                for (let day = 1; day <= daysInMonth; day++) {
+                                    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                                    const dayData = historicalStats.find(d => d.date === dateStr);
+                                    const isToday = dateStr === today;
+
+                                    cells.push(
+                                        <div
+                                            key={day}
+                                            className={`h-20 p-1.5 rounded-xl border transition-all ${isToday ? 'bg-indigo-50 border-indigo-200' : 'border-slate-100 hover:border-slate-200'}`}
+                                        >
+                                            <div className={`text-xs font-bold mb-1 ${isToday ? 'text-indigo-600' : 'text-slate-500'}`}>
+                                                {day}
+                                            </div>
+                                            {dayData && (dayData.questionsCompleted > 0 || dayData.vocabAdded > 0 || dayData.timeSpent > 0) && (
+                                                <div className="space-y-0.5">
+                                                    {dayData.questionsCompleted > 0 && (
+                                                        <div className="text-[9px] font-bold text-indigo-600 bg-indigo-100 rounded px-1 py-0.5 truncate">
+                                                            문제 {dayData.questionsCompleted}
+                                                        </div>
+                                                    )}
+                                                    {dayData.vocabAdded > 0 && (
+                                                        <div className="text-[9px] font-bold text-emerald-600 bg-emerald-100 rounded px-1 py-0.5 truncate">
+                                                            어휘 {dayData.vocabAdded}
+                                                        </div>
+                                                    )}
+                                                    {dayData.timeSpent > 0 && (
+                                                        <div className="text-[9px] font-bold text-amber-600 bg-amber-100 rounded px-1 py-0.5 truncate">
+                                                            {formatTime(dayData.timeSpent)}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                }
+
+                                return cells;
+                            })()}
+                        </div>
+
+                        {/* 범례 */}
+                        <div className="flex items-center justify-center gap-6 mt-6 pt-4 border-t border-slate-100">
+                            <div className="flex items-center gap-2">
+                                <div className="w-3 h-3 bg-indigo-500 rounded"></div>
+                                <span className="text-xs font-bold text-slate-500">문제</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <div className="w-3 h-3 bg-emerald-500 rounded"></div>
+                                <span className="text-xs font-bold text-slate-500">어휘</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <div className="w-3 h-3 bg-amber-500 rounded"></div>
+                                <span className="text-xs font-bold text-slate-500">학습시간</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* 시간대별 학습 시간 그래프 모달 */}
+            {showTimeGraphModal && (
+                <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
+                    <div className="bg-white rounded-[2.5rem] p-8 max-w-2xl w-full mx-4 shadow-2xl animate-pop">
+                        {/* 모달 헤더 */}
+                        <div className="flex items-center justify-between mb-6">
+                            <div className="flex items-center gap-4">
+                                <div className="w-12 h-12 bg-amber-100 rounded-2xl flex items-center justify-center">
+                                    <Clock className="w-6 h-6 text-amber-600" />
+                                </div>
+                                <div>
+                                    <h2 className="text-xl font-black text-slate-800">시간대별 학습량</h2>
+                                    <p className="text-sm text-slate-400 font-bold">24시간 학습 패턴 분석</p>
+                                </div>
+                            </div>
+                            <button
+                                onClick={() => setShowTimeGraphModal(false)}
+                                className="p-2 hover:bg-slate-100 rounded-xl transition-all"
+                            >
+                                <X className="w-6 h-6 text-slate-400" />
+                            </button>
+                        </div>
+
+                        {/* 날짜 선택 */}
+                        <div className="flex items-center gap-3 mb-6">
+                            <button
+                                onClick={() => {
+                                    const date = new Date(selectedGraphDate);
+                                    date.setDate(date.getDate() - 1);
+                                    setSelectedGraphDate(date.toISOString().split('T')[0]);
+                                }}
+                                className="p-2 hover:bg-slate-100 rounded-xl transition-all"
+                            >
+                                <ChevronLeft className="w-5 h-5 text-slate-600" />
+                            </button>
+                            <div className="flex-1 text-center">
+                                <select
+                                    value={selectedGraphDate}
+                                    onChange={(e) => setSelectedGraphDate(e.target.value)}
+                                    className="px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-700 cursor-pointer"
+                                >
+                                    {historicalStats.map(stat => (
+                                        <option key={stat.date} value={stat.date}>
+                                            {stat.date} {stat.date === new Date().toISOString().split('T')[0] ? '(오늘)' : ''}
+                                        </option>
+                                    ))}
+                                    {!historicalStats.find(s => s.date === selectedGraphDate) && (
+                                        <option value={selectedGraphDate}>{selectedGraphDate} (데이터 없음)</option>
+                                    )}
+                                </select>
+                            </div>
+                            <button
+                                onClick={() => {
+                                    const date = new Date(selectedGraphDate);
+                                    date.setDate(date.getDate() + 1);
+                                    const newDate = date.toISOString().split('T')[0];
+                                    if (newDate <= new Date().toISOString().split('T')[0]) {
+                                        setSelectedGraphDate(newDate);
+                                    }
+                                }}
+                                className="p-2 hover:bg-slate-100 rounded-xl transition-all"
+                            >
+                                <ChevronRight className="w-5 h-5 text-slate-600" />
+                            </button>
+                        </div>
+
+                        {/* 24시간 꺾은선 그래프 */}
+                        <div className="bg-slate-50 rounded-2xl p-6">
+                            {(() => {
+                                const selectedData = historicalStats.find(d => d.date === selectedGraphDate);
+                                const hourlyData = selectedData?.hourlyData || {};
+
+                                // 24시간 데이터 배열 생성
+                                const hours = [...Array(24)].map((_, hour) => ({
+                                    hour,
+                                    time: hourlyData[hour] || 0,
+                                }));
+
+                                const maxTimeValue = Math.max(...hours.map(h => h.time), 10);
+                                const graphHeight = 200;
+
+                                // SVG 포인트 생성
+                                const points = hours.map((h, i) => {
+                                    const x = (i / 23) * 100;
+                                    const y = 100 - (h.time / maxTimeValue) * 100;
+                                    return `${x},${y}`;
+                                }).join(' ');
+
+                                // 영역 채우기용 포인트
+                                const areaPoints = `0,100 ${points} 100,100`;
+
+                                const totalDayTime = hours.reduce((sum, h) => sum + h.time, 0);
+                                const peakHour = hours.reduce((max, h) => h.time > max.time ? h : max, { hour: 0, time: 0 });
+
+                                return (
+                                    <div>
+                                        <div className="relative">
+                                            {/* Y축 라벨 */}
+                                            <div className="absolute -left-2 top-0 bottom-8 flex flex-col justify-between text-[10px] font-bold text-slate-400">
+                                                <span>{maxTimeValue}분</span>
+                                                <span>{Math.floor(maxTimeValue / 2)}분</span>
+                                                <span>0</span>
+                                            </div>
+
+                                            {/* 그래프 영역 */}
+                                            <div className="ml-10">
+                                                <svg viewBox="0 0 100 100" className="w-full" style={{ height: graphHeight }} preserveAspectRatio="none">
+                                                    {/* 그리드 라인 */}
+                                                    <line x1="0" y1="50" x2="100" y2="50" stroke="#e2e8f0" strokeWidth="0.5" strokeDasharray="2,2" />
+                                                    <line x1="0" y1="0" x2="100" y2="0" stroke="#e2e8f0" strokeWidth="0.5" />
+                                                    <line x1="0" y1="100" x2="100" y2="100" stroke="#e2e8f0" strokeWidth="0.5" />
+
+                                                    {/* 영역 채우기 */}
+                                                    <polygon
+                                                        points={areaPoints}
+                                                        fill="url(#hourlyGradient)"
+                                                        opacity="0.3"
+                                                    />
+
+                                                    {/* 꺾은선 */}
+                                                    <polyline
+                                                        points={points}
+                                                        fill="none"
+                                                        stroke="#f59e0b"
+                                                        strokeWidth="2"
+                                                        strokeLinecap="round"
+                                                        strokeLinejoin="round"
+                                                        vectorEffect="non-scaling-stroke"
+                                                    />
+
+                                                    {/* 포인트들 */}
+                                                    {hours.map((h, i) => {
+                                                        const x = (i / 23) * 100;
+                                                        const y = 100 - (h.time / maxTimeValue) * 100;
+                                                        return h.time > 0 ? (
+                                                            <circle
+                                                                key={i}
+                                                                cx={x}
+                                                                cy={y}
+                                                                r="1.5"
+                                                                fill="#f59e0b"
+                                                                vectorEffect="non-scaling-stroke"
+                                                            />
+                                                        ) : null;
+                                                    })}
+
+                                                    {/* 그라데이션 정의 */}
+                                                    <defs>
+                                                        <linearGradient id="hourlyGradient" x1="0%" y1="0%" x2="0%" y2="100%">
+                                                            <stop offset="0%" stopColor="#f59e0b" />
+                                                            <stop offset="100%" stopColor="#fef3c7" />
+                                                        </linearGradient>
+                                                    </defs>
+                                                </svg>
+
+                                                {/* X축 라벨 */}
+                                                <div className="flex justify-between mt-2 text-[10px] font-bold text-slate-400">
+                                                    <span>0시</span>
+                                                    <span>6시</span>
+                                                    <span>12시</span>
+                                                    <span>18시</span>
+                                                    <span>24시</span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {/* 시간대 막대 그래프 (추가 시각화) */}
+                                        <div className="mt-6 pt-4 border-t border-slate-200">
+                                            <div className="text-xs font-bold text-slate-500 mb-3">시간대별 상세</div>
+                                            <div className="flex gap-0.5 h-12">
+                                                {hours.map((h, i) => (
+                                                    <div
+                                                        key={i}
+                                                        className="flex-1 flex flex-col justify-end group relative"
+                                                    >
+                                                        <div
+                                                            className={`w-full rounded-t transition-all ${h.time > 0 ? 'bg-amber-400 hover:bg-amber-500' : 'bg-slate-200'}`}
+                                                            style={{ height: `${(h.time / maxTimeValue) * 100}%`, minHeight: h.time > 0 ? '4px' : '2px' }}
+                                                        />
+                                                        {/* 툴팁 */}
+                                                        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-slate-800 text-white text-[10px] font-bold rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none z-10">
+                                                            {i}시: {h.time}분
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        {/* 통계 요약 */}
+                                        <div className="grid grid-cols-3 gap-4 mt-6">
+                                            <div className="bg-amber-50 rounded-xl p-4 text-center">
+                                                <div className="text-2xl font-black text-amber-600">{formatTime(totalDayTime)}</div>
+                                                <div className="text-xs font-bold text-amber-500">해당일 총 학습</div>
+                                            </div>
+                                            <div className="bg-slate-100 rounded-xl p-4 text-center">
+                                                <div className="text-2xl font-black text-slate-600">{peakHour.time > 0 ? `${peakHour.hour}시` : '-'}</div>
+                                                <div className="text-xs font-bold text-slate-400">가장 많이 학습한 시간</div>
+                                            </div>
+                                            <div className="bg-slate-100 rounded-xl p-4 text-center">
+                                                <div className="text-2xl font-black text-slate-600">{peakHour.time > 0 ? `${peakHour.time}분` : '-'}</div>
+                                                <div className="text-xs font-bold text-slate-400">최대 시간대 학습량</div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            })()}
+                        </div>
+
+                        {/* 안내 메시지 */}
+                        {!historicalStats.find(d => d.date === selectedGraphDate)?.hourlyData && (
+                            <div className="mt-4 p-4 bg-amber-50 rounded-xl border border-amber-100">
+                                <div className="flex items-start gap-3">
+                                    <Info className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+                                    <p className="text-sm text-amber-700 font-medium">
+                                        이 날짜에는 시간대별 데이터가 없습니다. 시간대별 기록은 업데이트 이후부터 저장됩니다.
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+                    </div>
                 </div>
             )}
 
