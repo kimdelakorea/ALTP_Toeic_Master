@@ -249,13 +249,26 @@ const App: React.FC = () => {
             <LCSimulator />
           </div>
           <div className={activeTab === 'exam' ? 'block' : 'hidden'}>
-            <ExamHallSimulator />
+            <ExamHallSimulator onSave={saveConversation} />
           </div>
           <div className={activeTab === 'tutor' ? 'block' : 'hidden'}>
             <StudyTutor onSave={saveConversation} onAddVocab={addToVocab} />
           </div>
           <div className={activeTab === 'dashboard' ? 'block' : 'hidden'}>
-            <LearningDashboard vocabCount={myVocab.length} />
+            <LearningDashboard
+              vocabCount={myVocab.length}
+              onResetData={() => {
+                // localStorage에서 다시 읽어서 상태 갱신  
+                const savedVocab = localStorage.getItem('toeic_my_vocab');
+                setMyVocab(savedVocab ? JSON.parse(savedVocab) : []);
+
+                const savedChats = localStorage.getItem('toeic_saved_chats');
+                setSavedConversations(savedChats ? JSON.parse(savedChats) : []);
+
+                const savedHistory = localStorage.getItem('toeic_search_history');
+                setSearchHistory(savedHistory ? JSON.parse(savedHistory) : []);
+              }}
+            />
           </div>
           <div className={activeTab === 'storage' ? 'block' : 'hidden'}>
             <ConversationStorage conversations={savedConversations} onDelete={deleteSavedConv} onView={setSelectedSavedConv} onRename={renameConversation} />

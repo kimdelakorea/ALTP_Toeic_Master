@@ -169,6 +169,7 @@ const ConversationStorage: React.FC<Props> = ({ conversations, onDelete, onView,
     setShowExportMenu(false);
   };
 
+
   const downloadFile = (content: string, filename: string, mimeType: string) => {
     const blob = new Blob([content], { type: mimeType });
     const url = URL.createObjectURL(blob);
@@ -204,11 +205,10 @@ const ConversationStorage: React.FC<Props> = ({ conversations, onDelete, onView,
           <div className="flex gap-2">
             <button
               onClick={() => setShowDateFilter(!showDateFilter)}
-              className={`flex items-center gap-1.5 px-4 py-3 rounded-xl text-sm font-bold transition-all ${
-                hasActiveFilters
-                  ? 'bg-blue-100 text-blue-600 border border-blue-200'
-                  : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
-              }`}
+              className={`flex items-center gap-1.5 px-4 py-3 rounded-xl text-sm font-bold transition-all ${hasActiveFilters
+                ? 'bg-blue-100 text-blue-600 border border-blue-200'
+                : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
+                }`}
             >
               <Filter className="w-4 h-4" />
               {hasActiveFilters ? 'Filtered' : 'Date Filter'}

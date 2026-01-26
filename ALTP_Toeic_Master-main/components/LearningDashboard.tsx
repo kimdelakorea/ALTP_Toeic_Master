@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
     BarChart3, Clock, BookOpen, Target, TrendingUp,
     Award, Brain, Zap, Calendar, ChevronRight, Sparkles,
-    CheckCircle2, XCircle, BookmarkPlus
+    CheckCircle2, XCircle, BookmarkPlus, Trash2, AlertTriangle, RotateCcw, Info
 } from 'lucide-react';
 import { useSession } from '../contexts/SessionContext';
 
@@ -15,9 +15,10 @@ interface DailyStats {
 
 interface Props {
     vocabCount: number;
+    onResetData?: () => void; // 상위 컴포넌트에 초기화 알림
 }
 
-const LearningDashboard: React.FC<Props> = ({ vocabCount }) => {
+const LearningDashboard: React.FC<Props> = ({ vocabCount, onResetData }) => {
     const { session, isSessionActive, getProgress, getSessionDuration } = useSession();
 
     // 로컬 스토리지에서 과거 학습 기록 불러오기
@@ -28,6 +29,36 @@ const LearningDashboard: React.FC<Props> = ({ vocabCount }) => {
         totalTime: 0,
         streak: 0,
     });
+
+    // 초기화 모달 상태
+    const [showResetModal, setShowResetModal] = useState(false);
+    const [resetType, setResetType] = useState<'stats' | 'all'>('stats');
+
+    // 학습 데이터 초기화 함수
+    const resetLearningData = (type: 'stats' | 'all') => {
+        if (type === 'stats') {
+            // 학습 통계만 초기화
+            localStorage.removeItem('toeic_learning_stats');
+        } else {
+            // 모든 데이터 초기화
+            localStorage.removeItem('toeic_learning_stats');
+            localStorage.removeItem('toeic_my_vocab');
+            localStorage.removeItem('toeic_search_history');
+            localStorage.removeItem('toeic_last_search');
+            localStorage.removeItem('toeic_saved_chats');
+            localStorage.removeItem('lc_simulator_bookmarks');
+            localStorage.removeItem('lc_simulator_playlists');
+            localStorage.removeItem('custom_subtitles');
+        }
+
+        // 상태 초기화
+        setHistoricalStats([]);
+        setTotalStats({ totalQuestions: 0, totalVocab: 0, totalTime: 0, streak: 0 });
+        setShowResetModal(false);
+
+        // 상위 컴포넌트에 알림 (어휘 목록 등 갱신용)
+        onResetData?.();
+    };
 
     useEffect(() => {
 
@@ -144,14 +175,25 @@ const LearningDashboard: React.FC<Props> = ({ vocabCount }) => {
                 </div>
 
                 <div className="relative z-10">
-                    <div className="flex items-center gap-4 mb-6">
-                        <div className="w-16 h-16 bg-white/20 backdrop-blur-sm rounded-2xl flex items-center justify-center">
-                            <TrendingUp className="w-9 h-9" />
+                    <div className="flex items-center justify-between mb-6">
+                        <div className="flex items-center gap-4">
+                            <div className="w-16 h-16 bg-white/20 backdrop-blur-sm rounded-2xl flex items-center justify-center">
+                                <TrendingUp className="w-9 h-9" />
+                            </div>
+                            <div>
+                                <h1 className="text-3xl font-black tracking-tight">학습 분석 대시보드</h1>
+                                <p className="text-white/70 font-bold">나의 TOEIC 학습 여정을 한눈에</p>
+                            </div>
                         </div>
-                        <div>
-                            <h1 className="text-3xl font-black tracking-tight">학습 분석 대시보드</h1>
-                            <p className="text-white/70 font-bold">나의 TOEIC 학습 여정을 한눈에</p>
-                        </div>
+
+                        {/* 초기화 버튼 */}
+                        <button
+                            onClick={() => setShowResetModal(true)}
+                            className="flex items-center gap-2 px-5 py-3 bg-white/10 hover:bg-white/20 backdrop-blur-sm rounded-xl border border-white/20 text-white/80 hover:text-white font-bold text-sm transition-all active:scale-95"
+                        >
+                            <RotateCcw className="w-4 h-4" />
+                            <span>데이터 초기화</span>
+                        </button>
                     </div>
 
                     {/* 현재 세션 상태 */}
@@ -270,6 +312,23 @@ const LearningDashboard: React.FC<Props> = ({ vocabCount }) => {
                 </div>
             </div>
 
+            {/* 학습 시간 측정 안내 */}
+            <div className="bg-gradient-to-r from-slate-50 to-slate-100 rounded-[2rem] p-6 border border-slate-200">
+                <div className="flex items-start gap-4">
+                    <div className="w-10 h-10 bg-slate-200 rounded-xl flex items-center justify-center shrink-0">
+                        <Info className="w-5 h-5 text-slate-500" />
+                    </div>
+                    <div className="space-y-2">
+                        <h4 className="text-sm font-black text-slate-600">학습 시간 측정 방식</h4>
+                        <div className="text-xs text-slate-500 font-medium leading-relaxed space-y-1">
+                            <p>• 앱을 사용 중일 때 <span className="font-bold text-slate-600">1분마다</span> 학습 시간이 자동으로 기록됩니다.</p>
+                            <p>• <span className="font-bold text-indigo-600">학습 분석 대시보드</span> 탭은 통계 확인 용도이므로 학습 시간에서 <span className="font-bold text-rose-500">제외</span>됩니다.</p>
+                            <p>• 기록은 <span className="font-bold text-slate-600">최근 30일간</span> 보관되며, 브라우저를 닫으면 타이머가 일시 정지됩니다.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             {/* 데이터 없음 안내 */}
             {historicalStats.length === 0 && !isSessionActive && (
                 <div className="text-center py-16">
@@ -278,6 +337,95 @@ const LearningDashboard: React.FC<Props> = ({ vocabCount }) => {
                     </div>
                     <h3 className="text-xl font-black text-slate-400 mb-2">아직 학습 기록이 없습니다</h3>
                     <p className="text-slate-400 font-medium">AI 튜터 탭에서 첫 번째 문제를 풀어보세요!</p>
+                </div>
+            )}
+
+            {/* 초기화 확인 모달 */}
+            {showResetModal && (
+                <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
+                    <div className="bg-white rounded-[2.5rem] p-10 max-w-lg w-full mx-4 shadow-2xl animate-pop">
+                        {/* 모달 헤더 */}
+                        <div className="flex items-center gap-4 mb-8">
+                            <div className="w-16 h-16 bg-red-100 rounded-2xl flex items-center justify-center">
+                                <AlertTriangle className="w-9 h-9 text-red-500" />
+                            </div>
+                            <div>
+                                <h2 className="text-2xl font-black text-slate-800">데이터 초기화</h2>
+                                <p className="text-slate-500 font-medium">이 작업은 되돌릴 수 없습니다</p>
+                            </div>
+                        </div>
+
+                        {/* 초기화 옵션 */}
+                        <div className="space-y-4 mb-8">
+                            <button
+                                onClick={() => setResetType('stats')}
+                                className={`w-full p-5 rounded-2xl border-2 text-left transition-all ${resetType === 'stats'
+                                    ? 'border-red-500 bg-red-50'
+                                    : 'border-slate-200 hover:border-slate-300 bg-white'
+                                    }`}
+                            >
+                                <div className="flex items-center gap-4">
+                                    <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${resetType === 'stats' ? 'border-red-500' : 'border-slate-300'
+                                        }`}>
+                                        {resetType === 'stats' && <div className="w-2.5 h-2.5 bg-red-500 rounded-full" />}
+                                    </div>
+                                    <div>
+                                        <div className="font-bold text-slate-800">학습 통계만 초기화</div>
+                                        <div className="text-sm text-slate-500">문제 풀이 기록, 학습 시간, 연속 학습일 초기화</div>
+                                    </div>
+                                </div>
+                            </button>
+
+                            <button
+                                onClick={() => setResetType('all')}
+                                className={`w-full p-5 rounded-2xl border-2 text-left transition-all ${resetType === 'all'
+                                    ? 'border-red-500 bg-red-50'
+                                    : 'border-slate-200 hover:border-slate-300 bg-white'
+                                    }`}
+                            >
+                                <div className="flex items-center gap-4">
+                                    <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${resetType === 'all' ? 'border-red-500' : 'border-slate-300'
+                                        }`}>
+                                        {resetType === 'all' && <div className="w-2.5 h-2.5 bg-red-500 rounded-full" />}
+                                    </div>
+                                    <div>
+                                        <div className="font-bold text-slate-800">모든 데이터 초기화</div>
+                                        <div className="text-sm text-slate-500">통계 + 저장된 어휘, 대화 기록, 북마크 등 전부 삭제</div>
+                                    </div>
+                                </div>
+                            </button>
+                        </div>
+
+                        {/* 경고 메시지 */}
+                        <div className="p-4 bg-amber-50 rounded-xl border border-amber-100 mb-8">
+                            <div className="flex items-start gap-3">
+                                <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+                                <p className="text-sm text-amber-700 font-medium">
+                                    {resetType === 'stats'
+                                        ? '풀이한 문제 수, 학습 시간, 연속 학습일 기록이 삭제됩니다. 저장한 어휘와 대화는 유지됩니다.'
+                                        : '모든 학습 기록, 저장된 어휘, 검색 기록, AI 대화 기록이 영구 삭제됩니다.'
+                                    }
+                                </p>
+                            </div>
+                        </div>
+
+                        {/* 버튼들 */}
+                        <div className="flex gap-4">
+                            <button
+                                onClick={() => setShowResetModal(false)}
+                                className="flex-1 py-4 bg-slate-100 text-slate-600 rounded-2xl font-bold hover:bg-slate-200 transition-all active:scale-95"
+                            >
+                                취소
+                            </button>
+                            <button
+                                onClick={() => resetLearningData(resetType)}
+                                className="flex-1 py-4 bg-red-500 text-white rounded-2xl font-bold hover:bg-red-600 transition-all active:scale-95 flex items-center justify-center gap-2"
+                            >
+                                <Trash2 className="w-5 h-5" />
+                                초기화 실행
+                            </button>
+                        </div>
+                    </div>
                 </div>
             )}
         </div>
